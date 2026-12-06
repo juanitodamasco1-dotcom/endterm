@@ -19,8 +19,3 @@ replace the body of `Store` with calls to the database (or API routes that query
 and set `DATABASE_URL` in `.env.local` (see `.env.example`).
 Both apps use the same `SharedDb` shape (`types/club.ts`), so they will share
 records once they point to the same database.
-
-## Demo login
-
-- Username: `registrar`
-- Password: `Registrar2026!` (can be changed under Settings)

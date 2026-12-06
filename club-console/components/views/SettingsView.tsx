@@ -3,10 +3,23 @@
 import React, { useState } from "react";
 import { LOGO_SRC, ROLES, YEAR_LEVELS } from "@/lib/constants";
 import { fmtDate, fullName, isEmail, normalizeEmail, todayStr, uid } from "@/lib/utils";
+import { useFastSearch } from "@/lib/search";
 import { Club, Member } from "@/types/club";
 import { Modal } from "@/components/Modal";
+import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
 import { PersonFields, PersonValue } from "@/components/PersonFields";
 import { useToast } from "@/components/ToastProvider";
+
+const MEMBER_SEARCH_FIELDS = (m: Member): unknown[] => [
+  fullName(m.firstName, m.middleName, m.lastName, m.extName),
+  m.firstName,
+  m.middleName,
+  m.lastName,
+  m.program,
+  m.role,
+  m.year,
+  m.email,
+];
 
 interface SettingsViewProps {
   club: Club;
@@ -136,15 +149,15 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
     toast("Member removed.");
   };
 
-  const q = memberSearch.toLowerCase();
-  const filteredMembers = club.members.filter(
-    (m) =>
-      !q ||
-      fullName(m.firstName, m.middleName, m.lastName, m.extName)
-        .toLowerCase()
-        .includes(q) ||
-      m.program.toLowerCase().includes(q)
+  const { results: filteredMembers, isSearching } = useFastSearch(
+    club.members,
+    MEMBER_SEARCH_FIELDS,
+    memberSearch
   );
+
+  const [runSaveBrand, savingBrand] = useAsyncAction(handleSaveBrand, 350);
+  const [runResetBrand, resettingBrand] = useAsyncAction(handleResetBrand, 350);
+  const [runSaveMember, savingMember] = useAsyncAction(handleSaveMember, 400);
 
   return (
     <>
@@ -206,12 +219,22 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
           </div>
         </div>
         <div style={{ display: "flex", gap: "8px" }}>
-          <button type="button" className="btn primary" onClick={handleSaveBrand}>
+          <LoadingButton
+            className="btn primary"
+            onClick={() => runSaveBrand()}
+            loading={savingBrand}
+            loadingText="Saving…"
+          >
             Save names
-          </button>
-          <button type="button" className="btn ghost" onClick={handleResetBrand}>
+          </LoadingButton>
+          <LoadingButton
+            className="btn ghost"
+            onClick={() => runResetBrand()}
+            loading={resettingBrand}
+            loadingText="Resetting…"
+          >
             Reset to default
-          </button>
+          </LoadingButton>
         </div>
       </div>
 
@@ -242,16 +265,18 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
       </div>
 
       <div className="search-bar">
-        <input
+        <SearchInput
           id="memberSearch"
-          placeholder="Search by name or program…"
           value={memberSearch}
-          onChange={(e) => setMemberSearch(e.target.value)}
+          onChange={setMemberSearch}
+          placeholder="Search by name or program…"
+          isSearching={isSearching}
+          count={filteredMembers.length}
         />
       </div>
 
       <div className="card">
-        <div className="table-wrap">
+        <div className={`table-wrap${isSearching ? " is-stale" : ""}`}>
           {!filteredMembers.length ? (
             <div className="empty">
               <div className="big">No members yet</div>
@@ -356,9 +381,14 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
           >
             Cancel
           </button>
-          <button type="button" className="btn primary" onClick={handleSaveMember}>
+          <LoadingButton
+            className="btn primary"
+            onClick={() => runSaveMember()}
+            loading={savingMember}
+            loadingText="Saving…"
+          >
             Save
-          </button>
+          </LoadingButton>
         </div>
       </Modal>
     </>

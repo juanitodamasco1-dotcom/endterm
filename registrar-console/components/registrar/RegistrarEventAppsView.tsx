@@ -1,14 +1,34 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { EVAPP_LABELS } from "@/lib/registrarStore";
+import { useFastSearch } from "@/lib/search";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { Announcement, Club } from "@/types/club";
 import { EventAppStatus, RegistrarEventApp } from "@/types/registrar";
+import { CampusEventsBoard } from "@/components/CampusEventsBoard";
 import { Modal } from "@/components/Modal";
+import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
 import { useToast } from "@/components/ToastProvider";
+
+const EVAPP_SEARCH_FIELDS = (a: RegistrarEventApp): unknown[] => [
+  a.name,
+  a.clubName,
+  a.category,
+  a.venue,
+  a.description,
+  a.date,
+  a.status,
+];
+
+const TINY_PLACEHOLDER_PREFIX =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
 
 interface RegistrarEventAppsViewProps {
   eventApps: RegistrarEventApp[];
+  sharedClubs: Club[];
+  announcements: Announcement[];
+  onAnnouncementsChange: (next: Announcement[]) => void;
   onDecide: (
     app: RegistrarEventApp,
     decision: "approved" | "missing" | "declined",
@@ -26,10 +46,15 @@ const FILTER_TABS: ("all" | EventAppStatus)[] = [
 
 export function RegistrarEventAppsView({
   eventApps,
+  sharedClubs,
+  announcements,
+  onAnnouncementsChange,
   onDecide,
 }: RegistrarEventAppsViewProps) {
   const { toast } = useToast();
+  const [subView, setSubView] = useState<"board" | "queue">("board");
   const [filter, setFilter] = useState<"all" | EventAppStatus>("all");
+  const [search, setSearch] = useState("");
   const [viewingKey, setViewingKey] = useState<string | null>(null);
   const [decision, setDecision] = useState<
     "" | "approved" | "missing" | "declined"
@@ -47,21 +72,28 @@ export function RegistrarEventAppsView({
     counts[a.status]++;
   });
 
-  const order: Record<EventAppStatus, number> = {
-    pending: 0,
-    missing: 1,
-    declined: 2,
-    approved: 3,
-  };
+  const { results: searched, isSearching } = useFastSearch(
+    eventApps,
+    EVAPP_SEARCH_FIELDS,
+    search
+  );
 
-  const rows = eventApps
-    .filter((a) => filter === "all" || a.status === filter)
-    .slice()
-    .sort(
-      (a, b) =>
-        order[a.status] - order[b.status] ||
-        b.submittedAt.localeCompare(a.submittedAt)
-    );
+  const rows = useMemo(() => {
+    const order: Record<EventAppStatus, number> = {
+      pending: 0,
+      missing: 1,
+      declined: 2,
+      approved: 3,
+    };
+    return searched
+      .filter((a) => filter === "all" || a.status === filter)
+      .slice()
+      .sort(
+        (a, b) =>
+          order[a.status] - order[b.status] ||
+          b.submittedAt.localeCompare(a.submittedAt)
+      );
+  }, [searched, filter]);
 
   const viewing = viewingKey
     ? eventApps.find((x) => x.key === viewingKey) || null
@@ -97,6 +129,8 @@ export function RegistrarEventAppsView({
     setViewingKey(null);
   };
 
+  const [runSave, savingDecision] = useAsyncAction(handleSave, 450);
+
   const timeStr = viewing
     ? viewing.startTime
       ? `${viewing.startTime}${viewing.endTime ? ` – ${viewing.endTime}` : ""}`
@@ -105,105 +139,166 @@ export function RegistrarEventAppsView({
 
   const needsNote = decision === "declined" || decision === "missing";
 
+  const viewingPhotos = useMemo(() => {
+    if (!viewing) return [];
+    return viewing.photos.filter(
+      (src) => !src.startsWith(TINY_PLACEHOLDER_PREFIX)
+    );
+  }, [viewing]);
+
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Event Applications</h1>
+          <h1>Events &amp; Announcements</h1>
           <p>
-            Clubs submit each event with its details and photos for your
-            approval. Approve it, decline it, or mark it as missing information
-            and explain what is needed.
+            Post official Registrar notices and photos to the campus board,
+            filter organization events, and review club event applications.
           </p>
         </div>
         <div className="head-actions" />
       </div>
 
-      <div
-        style={{
-          display: "flex",
-          gap: "6px",
-          flexWrap: "wrap",
-          marginBottom: "12px",
-        }}
-      >
-        {FILTER_TABS.map((k) => {
-          const n = k === "all" ? eventApps.length : counts[k];
-          return (
-            <button
-              key={k}
-              type="button"
-              className={`btn small${filter === k ? " primary" : ""}`}
-              onClick={() => setFilter(k)}
-            >
-              {k === "all" ? "All" : EVAPP_LABELS[k]} ({n})
-            </button>
-          );
-        })}
+      {/* Sub-view Switcher */}
+      <div className="eb-view-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subView === "board"}
+          className={`eb-view-tab${subView === "board" ? " active" : ""}`}
+          onClick={() => setSubView("board")}
+        >
+          <span>Campus Board &amp; Announcements</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subView === "queue"}
+          className={`eb-view-tab${subView === "queue" ? " active" : ""}`}
+          onClick={() => setSubView("queue")}
+        >
+          <span>Event Review Queue</span>
+          <span className="tab-cnt">{eventApps.length}</span>
+          {counts.pending > 0 && (
+            <span className="nav-badge" style={{ marginLeft: 2 }}>
+              {counts.pending}
+            </span>
+          )}
+        </button>
       </div>
 
-      <div className="card">
-        <div className="table-wrap">
-          {!rows.length ? (
-            <div className="empty">
-              <div className="big">No event applications</div>
-              <div>
-                Events that clubs submit for approval will show up here.
-              </div>
+      {subView === "board" ? (
+        <CampusEventsBoard
+          clubs={sharedClubs}
+          announcements={announcements}
+          viewerRole="admin"
+          onAnnouncementsChange={onAnnouncementsChange}
+        />
+      ) : (
+        <>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              flexWrap: "wrap",
+              marginBottom: 12,
+            }}
+          >
+            <div className="eb-seg-group">
+              {FILTER_TABS.map((k) => {
+                const n = k === "all" ? eventApps.length : counts[k];
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`eb-seg${filter === k ? " active" : ""}`}
+                    onClick={() => setFilter(k)}
+                  >
+                    {k === "all" ? "All" : EVAPP_LABELS[k]} ({n})
+                  </button>
+                );
+              })}
             </div>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Event</th>
-                  <th>Club</th>
-                  <th>Date</th>
-                  <th>Photos</th>
-                  <th>Submitted</th>
-                  <th>Status</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((a) => (
-                  <tr key={a.key}>
-                    <td>{a.name}</td>
-                    <td>{a.clubName}</td>
-                    <td>{fmtDate(a.date)}</td>
-                    <td>{(a.photos || []).length}</td>
-                    <td>{fmtDateTime(a.submittedAt)}</td>
-                    <td>
-                      <span className={`badge rv-${a.status}`}>
-                        {EVAPP_LABELS[a.status]}
-                      </span>
-                      {(a.status === "declined" || a.status === "missing") &&
-                        a.note && (
-                          <div className="review-note">
-                            <b>
-                              {a.status === "declined" ? "Reason" : "Missing"}:
-                            </b>{" "}
-                            {a.note}
+
+            <SearchInput
+              id="eventAppSearch"
+              value={search}
+              onChange={setSearch}
+              placeholder="Search events, clubs, venues…"
+              isSearching={isSearching}
+              count={rows.length}
+            />
+          </div>
+
+          <div className="card">
+            <div className={`table-wrap${isSearching ? " is-stale" : ""}`}>
+              {!rows.length ? (
+                <div className="empty">
+                  <div className="big">No event applications</div>
+                  <div>
+                    Events that clubs submit for approval will show up here.
+                  </div>
+                </div>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Event</th>
+                      <th>Club</th>
+                      <th>Date</th>
+                      <th>Venue</th>
+                      <th>Submitted</th>
+                      <th>Status</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((a) => (
+                      <tr key={a.key}>
+                        <td>{a.name}</td>
+                        <td>{a.clubName}</td>
+                        <td>{fmtDate(a.date)}</td>
+                        <td>{a.venue || "—"}</td>
+                        <td>{fmtDateTime(a.submittedAt)}</td>
+                        <td>
+                          <span className={`badge rv-${a.status}`}>
+                            {EVAPP_LABELS[a.status]}
+                          </span>
+                          {(a.status === "declined" || a.status === "missing") &&
+                            a.note && (
+                              <div className="review-note">
+                                <b>
+                                  {a.status === "declined"
+                                    ? "Reason"
+                                    : "Missing"}
+                                  :
+                                </b>{" "}
+                                {a.note}
+                              </div>
+                            )}
+                        </td>
+                        <td>
+                          <div className="row-actions">
+                            <button
+                              type="button"
+                              className="btn small"
+                              onClick={() => openModalFor(a)}
+                            >
+                              {a.status === "pending" ? "Review" : "View"}
+                            </button>
                           </div>
-                        )}
-                    </td>
-                    <td>
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="btn small"
-                          onClick={() => openModalFor(a)}
-                        >
-                          {a.status === "pending" ? "Review" : "View"}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       <Modal open={!!viewing} onClose={() => setViewingKey(null)}>
         {viewing && (
@@ -264,11 +359,11 @@ export function RegistrarEventAppsView({
                 marginTop: "10px",
               }}
             >
-              Photos ({viewing.photos.length})
+              Attached Photos ({viewingPhotos.length})
             </div>
-            {viewing.photos.length > 0 ? (
+            {viewingPhotos.length > 0 ? (
               <div className="photo-grid">
-                {viewing.photos.map((src, i) => (
+                {viewingPhotos.map((src, i) => (
                   <button
                     key={i}
                     type="button"
@@ -289,7 +384,7 @@ export function RegistrarEventAppsView({
                   margin: "4px 0 12px",
                 }}
               >
-                No photos were attached.
+                No custom photos attached.
               </p>
             )}
 
@@ -348,15 +443,16 @@ export function RegistrarEventAppsView({
               >
                 Close
               </button>
-              <button
-                type="button"
+              <LoadingButton
                 className="btn primary"
-                onClick={handleSave}
+                onClick={() => runSave()}
+                loading={savingDecision}
+                loadingText="Saving…"
               >
                 {viewing.status !== "pending"
                   ? "Update decision"
                   : "Send decision"}
-              </button>
+              </LoadingButton>
             </div>
           </>
         )}

@@ -1,15 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { CATEGORIES, LOGO_SRC } from "@/lib/constants";
-import { isEmail, normalizeEmail, sha256Hex, uid } from "@/lib/utils";
+import { isEmail, normalizeEmail, sha256Hex } from "@/lib/utils";
 import { Club } from "@/types/club";
-import { ClubDetailFields, ClubDetailValue } from "@/components/ClubDetailFields";
-import { ImagePreviewModal } from "@/components/ImagePreviewModal";
 import { useToast } from "@/components/ToastProvider";
-import { SystemSwitch } from "@/components/SystemSwitch";
-
-const REGISTRAR_URL = process.env.NEXT_PUBLIC_REGISTRAR_URL || "http://localhost:3001";
+import { LoadingButton, useAsyncAction } from "@/components/Loading";
 
 interface LandingViewProps {
   clubs: Club[];
@@ -17,42 +14,18 @@ interface LandingViewProps {
   onRegister: (club: Club, email: string) => void;
 }
 
-const emptyDetail = (): ClubDetailValue => ({
-  clubName: "",
-  category: CATEGORIES[0],
-  adviser: {
-    firstName: "",
-    middleName: "",
-    lastName: "",
-    extName: "",
-    email: "",
-  },
-  description: "",
-  accreditationPhotos: [],
-});
-
 export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   const { toast } = useToast();
   const [tab, setTab] = useState<"signin" | "register">("signin");
 
   // Sign-in state
-  const [selectedSample, setSelectedSample] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
   // Register state
-  const [detail, setDetail] = useState<ClubDetailValue>(emptyDetail);
+  const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [regPassword2, setRegPassword2] = useState("");
-  const [preview, setPreview] = useState<{ src: string; title: string } | null>(null);
-
-  const handleSampleChange = (val: string) => {
-    setSelectedSample(val);
-    if (val) {
-      setEmail(val);
-      setPassword("ClubPass2026!");
-    }
-  };
 
   const handleSignIn = async () => {
     const norm = normalizeEmail(email);
@@ -75,28 +48,16 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   };
 
   const handleRegister = async () => {
+    const adviserEmail = normalizeEmail(regEmail);
     const pw = regPassword.trim();
     const pw2 = regPassword2.trim();
-    const adviserEmail = normalizeEmail(detail.adviser.email);
 
-    if (
-      !detail.clubName.trim() ||
-      !detail.adviser.firstName.trim() ||
-      !detail.adviser.lastName.trim() ||
-      !adviserEmail
-    ) {
-      toast("Please fill in all required fields.", true);
+    if (!adviserEmail) {
+      toast("Please enter your email.", true);
       return;
     }
     if (!isEmail(adviserEmail)) {
       toast("Enter a valid email — this will be your sign-in.", true);
-      return;
-    }
-    if (!detail.accreditationPhotos.length) {
-      toast(
-        "Please upload proof of club accreditation (picture or digital copy of approved papers).",
-        true
-      );
       return;
     }
     if (clubs.some((c) => c.account.application.adviserEmail === adviserEmail)) {
@@ -112,40 +73,41 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       return;
     }
 
-    const appId = uid("APP");
     const passwordHash = await sha256Hex(pw);
-    const photos = detail.accreditationPhotos.slice();
     const club: Club = {
       passwordHash,
       account: {
-        status: "pending",
+        status: "unregistered",
         officialClubId: null,
         approvedAt: null,
         rejectionReason: null,
         lastAppCode: null,
         lastApprovalCode: null,
         application: {
-          appId,
-          submittedAt: new Date().toISOString(),
-          clubName: detail.clubName.trim(),
-          category: detail.category || CATEGORIES[0],
-          adviserFirstName: detail.adviser.firstName.trim(),
-          adviserMiddleName: detail.adviser.middleName.trim(),
-          adviserLastName: detail.adviser.lastName.trim(),
-          adviserExtName: detail.adviser.extName.trim(),
+          appId: "",
+          submittedAt: "",
+          clubName: "",
+          category: CATEGORIES[0],
+          adviserFirstName: "",
+          adviserMiddleName: "",
+          adviserLastName: "",
+          adviserExtName: "",
           adviserEmail,
-          description: detail.description.trim(),
-          accreditationPhotos: photos,
-          accreditationProof: photos[0] || null,
+          description: "",
+          accreditationPhotos: [],
+          accreditationProof: null,
         },
       },
       members: [],
       events: [],
     };
 
-    toast("Application submitted — the registrar will review it.");
+    toast("Account created — complete your club details next.");
     onRegister(club, adviserEmail);
   };
+
+  const [runSignIn, signingIn] = useAsyncAction(handleSignIn);
+  const [runRegister, registering] = useAsyncAction(handleRegister);
 
   return (
     <div className="landing">
@@ -180,25 +142,6 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
           {tab === "signin" ? (
             <>
               <div className="field">
-                <label htmlFor="liClubSelect">Quick select club (sample accounts)</label>
-                <select
-                  id="liClubSelect"
-                  value={selectedSample}
-                  onChange={(e) => handleSampleChange(e.target.value)}
-                >
-                  <option value="">-- Choose a club to auto-fill credentials --</option>
-                  {clubs.map((c) => {
-                    const em = c.account.application.adviserEmail;
-                    const nm = c.account.application.clubName;
-                    return (
-                      <option key={em} value={em}>
-                        {nm} ({em})
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-              <div className="field">
                 <label htmlFor="liEmail">Email</label>
                 <input
                   id="liEmail"
@@ -217,91 +160,77 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") handleSignIn();
+                    if (e.key === "Enter") runSignIn();
                   }}
                 />
               </div>
-              <button
-                type="button"
+              <LoadingButton
                 className="btn primary"
                 id="signInBtn"
                 style={{ width: "100%" }}
-                onClick={handleSignIn}
+                onClick={() => runSignIn()}
+                loading={signingIn}
+                loadingText="Signing in…"
               >
                 Sign in
-              </button>
-              <div className="demo-creds">
-                <span>Demo account</span>
-                <button
-                  type="button"
-                  className="demo-fill"
-                  onClick={() => handleSampleChange("cs.society@jdjs.edu")}
-                >
-                  <code>cs.society@jdjs.edu</code> / <code>ClubPass2026!</code> · Use
-                </button>
-              </div>
+              </LoadingButton>
             </>
           ) : (
             <>
               <p style={{ fontSize: "12.5px", color: "var(--ink-soft)", marginTop: 0 }}>
-                Submit your club&apos;s details below — the adviser&apos;s email becomes your sign-in.
-                The registrar will review it, and this page updates as soon as they decide.
+                Create your account with an email and password. You&apos;ll complete your
+                club&apos;s registration details on the next step.
               </p>
-              <ClubDetailFields
-                value={detail}
-                onChange={setDetail}
-                onPreviewPhoto={(src, title) => setPreview({ src, title })}
-              />
-              <hr
-                style={{
-                  border: "none",
-                  borderTop: "1px solid var(--line)",
-                  margin: "14px 0",
-                }}
-              />
-              <div className="field-row">
-                <div className="field">
-                  <label htmlFor="regPassword">Password *</label>
-                  <input
-                    id="regPassword"
-                    type="password"
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="regPassword2">Confirm password *</label>
-                  <input
-                    id="regPassword2"
-                    type="password"
-                    value={regPassword2}
-                    onChange={(e) => setRegPassword2(e.target.value)}
-                  />
-                </div>
+              <div className="field">
+                <label htmlFor="regEmail">Email *</label>
+                <input
+                  id="regEmail"
+                  type="email"
+                  autoComplete="email"
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
+                />
               </div>
-              <button
-                type="button"
+              <div className="field">
+                <label htmlFor="regPassword">Password *</label>
+                <input
+                  id="regPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="regPassword2">Confirm password *</label>
+                <input
+                  id="regPassword2"
+                  type="password"
+                  autoComplete="new-password"
+                  value={regPassword2}
+                  onChange={(e) => setRegPassword2(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") runRegister();
+                  }}
+                />
+              </div>
+              <LoadingButton
                 className="btn primary"
                 id="submitApp"
                 style={{ width: "100%" }}
-                onClick={handleRegister}
+                onClick={() => runRegister()}
+                loading={registering}
+                loadingText="Creating account…"
               >
-                Create account &amp; submit application
-              </button>
+                Create account
+              </LoadingButton>
             </>
           )}
         </div>
-        <SystemSwitch
-          href={REGISTRAR_URL}
-          question="Registrar or student-affairs staff?"
-          label="Go to Registrar Console"
-        />
+        <Link href="/events" className="reset-link" style={{ textDecoration: "none" }}>
+          Browse Campus Events &amp; Announcements &rarr;
+        </Link>
       </div>
-      <ImagePreviewModal
-        src={preview?.src ?? null}
-        title={preview?.title}
-        onClose={() => setPreview(null)}
-      />
     </div>
   );
 }

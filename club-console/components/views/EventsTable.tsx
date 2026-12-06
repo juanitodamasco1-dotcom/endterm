@@ -4,10 +4,12 @@ import React from "react";
 import { REVIEW_LABELS } from "@/lib/constants";
 import { eventStatusAuto, fmtDate, reviewOf } from "@/lib/utils";
 import { ClubEvent } from "@/types/club";
+import { LoadingButton } from "@/components/Loading";
 
 interface EventsTableProps {
   rows: ClubEvent[];
   compact?: boolean;
+  submittingId?: string | null;
   onEdit?: (id: string) => void;
   onSubmit?: (id: string) => void;
 }
@@ -28,6 +30,7 @@ function CollabNote({ event }: { event: ClubEvent }) {
 export function EventsTable({
   rows,
   compact = false,
+  submittingId,
   onEdit,
   onSubmit,
 }: EventsTableProps) {
@@ -111,13 +114,14 @@ export function EventsTable({
                         Edit
                       </button>
                       {submitLabel && (
-                        <button
-                          type="button"
+                        <LoadingButton
                           className="btn small primary"
                           onClick={() => onSubmit?.(e.id)}
+                          loading={submittingId === e.id}
+                          loadingText="Submitting…"
                         >
                           {submitLabel}
-                        </button>
+                        </LoadingButton>
                       )}
                     </div>
                   </td>

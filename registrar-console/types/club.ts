@@ -84,9 +84,28 @@ export interface Club {
   branding?: ClubBranding;
 }
 
+export interface Announcement {
+  id: string;
+  authorType: "club" | "admin";
+  clubId: string | null;
+  authorName: string;
+  category: string;
+  title: string;
+  body: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  venue: string;
+  pinned?: boolean;
+  photos: string[];
+  collaborators: Collaborator[];
+  createdAt: string;
+}
+
 export interface SharedDb {
   clubs: Club[];
   standing: Record<string, string>;
+  announcements?: Announcement[];
 }
 
 export type RouteId = "settings" | "overview" | "events" | "calendar" | "reports" | "profile";

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { fmtDateTime, fullName, getAccredList } from "@/lib/utils";
 import { Club } from "@/types/club";
 import { ImagePreviewModal } from "@/components/ImagePreviewModal";
+import { LoadingButton, useAsyncAction } from "@/components/Loading";
 import { useToast } from "@/components/ToastProvider";
 
 interface ProfileViewProps {
@@ -47,6 +48,8 @@ export function ProfileView({ club, onClearRecords }: ProfileViewProps) {
     onClearRecords();
     toast("Club records cleared.");
   };
+
+  const [runReset, clearing] = useAsyncAction(handleReset, 450);
 
   return (
     <>
@@ -111,9 +114,14 @@ export function ProfileView({ club, onClearRecords }: ProfileViewProps) {
           Permanently removes members and events for this club. Your registration,
           account login, and approved standing remain intact.
         </p>
-        <button type="button" className="btn danger" onClick={handleReset}>
+        <LoadingButton
+          className="btn danger"
+          onClick={() => runReset()}
+          loading={clearing}
+          loadingText="Clearing…"
+        >
           Clear club records
-        </button>
+        </LoadingButton>
       </div>
 
       <ImagePreviewModal

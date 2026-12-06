@@ -7,15 +7,18 @@ import { Club } from "@/types/club";
 import { ClubDetailFields, ClubDetailValue } from "@/components/ClubDetailFields";
 import { ImagePreviewModal } from "@/components/ImagePreviewModal";
 import { useToast } from "@/components/ToastProvider";
+import { LoadingButton, useAsyncAction } from "@/components/Loading";
 
 interface PendingShellViewProps {
   club: Club;
+  clubs: Club[];
   onLogout: () => void;
   onResubmit: (updatedClub: Club, newEmail: string) => void;
 }
 
 export function PendingShellView({
   club,
+  clubs,
   onLogout,
   onResubmit,
 }: PendingShellViewProps) {
@@ -25,6 +28,7 @@ export function PendingShellView({
 
   const app = club.account.application;
   const accred = getAccredList(app);
+  const isUnregistered = club.account.status === "unregistered";
 
   const [detail, setDetail] = useState<ClubDetailValue>(() => ({
     clubName: app.clubName || "",
@@ -53,6 +57,13 @@ export function PendingShellView({
     }
     if (!isEmail(adviserEmail)) {
       toast("Enter valid email addresses.", true);
+      return;
+    }
+    if (
+      adviserEmail !== app.adviserEmail &&
+      clubs.some((c) => c.account.application.adviserEmail === adviserEmail)
+    ) {
+      toast("That email is already registered to another club.", true);
       return;
     }
     if (!detail.accreditationPhotos.length) {
@@ -90,12 +101,18 @@ export function PendingShellView({
       },
     };
     setReviseMode(false);
-    toast("Application resubmitted.");
+    toast(
+      isUnregistered
+        ? "Application submitted — the registrar will review it."
+        : "Application resubmitted."
+    );
     onResubmit(updatedClub, adviserEmail);
   };
 
+  const [runSubmit, submitting] = useAsyncAction(handleResubmit, 600);
+
   return (
-    <div style={{ minHeight: "100vh", width: "100%" }}>
+    <div style={{ minHeight: "100vh", width: "100%" }} className="view-enter">
       <div className="pending-topbar">
         <div className="brand-mark">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -117,7 +134,34 @@ export function PendingShellView({
       </div>
 
       <div style={{ padding: "36px 20px" }}>
-        {club.account.status === "rejected" ? (
+        {isUnregistered ? (
+          <div className="gate-wrap" style={{ margin: "0 auto" }}>
+            <h1 className="display" style={{ fontSize: "22px", margin: "0 0 6px" }}>
+              Complete club registration
+            </h1>
+            <p style={{ color: "var(--ink-soft)", fontSize: "14px", marginTop: 0 }}>
+              Submit your club&apos;s details below. The registrar will review your application,
+              and this page updates as soon as they decide.
+            </p>
+            <div className="card">
+              <ClubDetailFields
+                value={detail}
+                onChange={setDetail}
+                onPreviewPhoto={(src, title) => setPreview({ src, title })}
+              />
+              <LoadingButton
+                className="btn primary"
+                id="submitClubDetails"
+                style={{ width: "100%" }}
+                onClick={() => runSubmit()}
+                loading={submitting}
+                loadingText="Submitting…"
+              >
+                Submit application
+              </LoadingButton>
+            </div>
+          </div>
+        ) : club.account.status === "rejected" ? (
           reviseMode ? (
             <div className="gate-wrap" style={{ margin: "0 auto" }}>
               <h1 className="display" style={{ fontSize: "22px", margin: "0 0 6px" }}>
@@ -129,15 +173,16 @@ export function PendingShellView({
                   onChange={setDetail}
                   onPreviewPhoto={(src, title) => setPreview({ src, title })}
                 />
-                <button
-                  type="button"
+                <LoadingButton
                   className="btn primary"
                   id="resubmitApp"
                   style={{ width: "100%" }}
-                  onClick={handleResubmit}
+                  onClick={() => runSubmit()}
+                  loading={submitting}
+                  loadingText="Resubmitting…"
                 >
                   Resubmit
-                </button>
+                </LoadingButton>
               </div>
             </div>
           ) : (

@@ -1,9 +1,28 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { fmtDateTime, fullName } from "@/lib/utils";
+import { useFastSearch } from "@/lib/search";
 import { RegistrarApplication } from "@/types/registrar";
 import { Modal } from "@/components/Modal";
+import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
+
+const APP_SEARCH_FIELDS = (a: RegistrarApplication): unknown[] => [
+  a.clubName,
+  a.category,
+  fullName(a.adviserFirstName, a.adviserMiddleName, a.adviserLastName, a.adviserExtName),
+  a.adviserEmail,
+  fullName(
+    a.presidentFirstName,
+    a.presidentMiddleName,
+    a.presidentLastName,
+    a.presidentExtName
+  ),
+  a.presidentEmail,
+  a.clubEmail,
+  a.status,
+  a.id,
+];
 
 interface RegistrarApplicationsViewProps {
   applications: RegistrarApplication[];
@@ -19,19 +38,36 @@ export function RegistrarApplicationsView({
   const [search, setSearch] = useState("");
   const [viewingId, setViewingId] = useState<string | null>(null);
 
-  const q = search.toLowerCase();
-  const rows = applications
-    .filter((a) => !q || a.clubName.toLowerCase().includes(q))
-    .slice()
-    .sort((a, b) => {
-      if (a.status === "pending" && b.status !== "pending") return -1;
-      if (b.status === "pending" && a.status !== "pending") return 1;
-      return b.submittedAt.localeCompare(a.submittedAt);
-    });
+  const { results: searched, isSearching } = useFastSearch(
+    applications,
+    APP_SEARCH_FIELDS,
+    search
+  );
+  const rows = useMemo(
+    () =>
+      searched.slice().sort((a, b) => {
+        if (a.status === "pending" && b.status !== "pending") return -1;
+        if (b.status === "pending" && a.status !== "pending") return 1;
+        return b.submittedAt.localeCompare(a.submittedAt);
+      }),
+    [searched]
+  );
 
   const viewing = viewingId
     ? applications.find((x) => x.id === viewingId) || null
     : null;
+
+  const [runApprove, approving] = useAsyncAction((a: RegistrarApplication) => {
+    onApprove(a);
+    setViewingId(null);
+  }, 450);
+
+  const [runReject, rejecting] = useAsyncAction((a: RegistrarApplication) => {
+    const reason =
+      prompt("Reason for rejecting this application:") || "No reason given.";
+    onReject(a, reason);
+    setViewingId(null);
+  }, 450);
 
   return (
     <>
@@ -47,16 +83,18 @@ export function RegistrarApplicationsView({
       </div>
 
       <div className="search-bar">
-        <input
+        <SearchInput
           id="appSearch"
-          placeholder="Search applications…"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={setSearch}
+          placeholder="Search applications…"
+          isSearching={isSearching}
+          count={rows.length}
         />
       </div>
 
       <div className="card">
-        <div className="table-wrap">
+        <div className={`table-wrap${isSearching ? " is-stale" : ""}`}>
           {!rows.length ? (
             <div className="empty">
               <div className="big">No applications</div>
@@ -170,29 +208,22 @@ export function RegistrarApplicationsView({
                 >
                   Close
                 </button>
-                <button
-                  type="button"
+                <LoadingButton
                   className="btn danger"
-                  onClick={() => {
-                    const reason =
-                      prompt("Reason for rejecting this application:") ||
-                      "No reason given.";
-                    onReject(viewing, reason);
-                    setViewingId(null);
-                  }}
+                  onClick={() => runReject(viewing)}
+                  loading={rejecting}
+                  loadingText="Rejecting…"
                 >
                   Reject
-                </button>
-                <button
-                  type="button"
+                </LoadingButton>
+                <LoadingButton
                   className="btn primary"
-                  onClick={() => {
-                    onApprove(viewing);
-                    setViewingId(null);
-                  }}
+                  onClick={() => runApprove(viewing)}
+                  loading={approving}
+                  loadingText="Approving…"
                 >
                   Approve
-                </button>
+                </LoadingButton>
               </div>
             ) : viewing.status === "approved" ? (
               <>

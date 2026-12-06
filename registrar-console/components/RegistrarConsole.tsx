@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 
 import { LOGO_SRC } from "@/lib/constants";
 import {
@@ -12,6 +13,7 @@ import {
   syncSharedIntoRegistrar,
 } from "@/lib/registrarStore";
 import { Store } from "@/lib/store";
+import { Announcement, Club } from "@/types/club";
 import { sha256Hex, uid } from "@/lib/utils";
 import {
   RegistrarApplication,
@@ -21,9 +23,14 @@ import {
   RegistrarState,
 } from "@/types/registrar";
 import { ToastProvider, useToast } from "@/components/ToastProvider";
-import { SystemSwitch } from "@/components/SystemSwitch";
+import {
+  ConsoleSkeleton,
+  LoadingButton,
+  ScreenLoader,
+  useAsyncAction,
+  useMinDelay,
+} from "@/components/Loading";
 
-const CLUB_URL = process.env.NEXT_PUBLIC_CLUB_URL || "http://localhost:3000";
 import { RegistrarDashboardView } from "@/components/registrar/RegistrarDashboardView";
 import { RegistrarApplicationsView } from "@/components/registrar/RegistrarApplicationsView";
 import { RegistrarClubsView } from "@/components/registrar/RegistrarClubsView";
@@ -55,8 +62,15 @@ function userIsBusy(): boolean {
 function RegistrarConsoleInner() {
   const { toast } = useToast();
   const ready = useIsClient();
+  const booted = useMinDelay(500);
   const [state, setState] = useState<RegistrarState>(() =>
     loadRegistrarState()
+  );
+  const [sharedClubs, setSharedClubs] = useState<Club[]>(
+    () => Store.read().clubs
+  );
+  const [announcements, setAnnouncements] = useState<Announcement[]>(
+    () => Store.read().announcements || []
   );
   const [route, setRoute] = useState<RegistrarRouteId>("dashboard");
 
@@ -67,6 +81,9 @@ function RegistrarConsoleInner() {
   useEffect(() => {
     return Store.subscribe(() => {
       if (userIsBusy()) return;
+      const db = Store.read();
+      setSharedClubs(db.clubs);
+      setAnnouncements(db.announcements || []);
       setState((prev) => syncSharedIntoRegistrar(prev));
     });
   }, []);
@@ -84,6 +101,7 @@ function RegistrarConsoleInner() {
     const pass = authPass.trim();
     if (!user || !pass) {
       toast("Enter your username and password.", true);
+      return;
     }
     const expectedUser = (state.auth.username || DEFAULT_ADMIN_USERNAME).toLowerCase();
     const h = await sha256Hex(pass);
@@ -251,8 +269,14 @@ function RegistrarConsoleInner() {
     toast(`${msg} — the club sees it right away.`);
   };
 
+  const [runLogin, loggingIn] = useAsyncAction(handleLogin);
+
   if (!ready) {
-    return <div id="app" />;
+    // Must match the server render exactly.
+    return <div id="app"><ScreenLoader /></div>;
+  }
+  if (!booted) {
+    return state.auth.loggedIn ? <ConsoleSkeleton /> : <div id="app"><ScreenLoader /></div>;
   }
 
   if (!state.auth.passwordHash || !state.auth.loggedIn) {
@@ -296,37 +320,24 @@ function RegistrarConsoleInner() {
                   value={authPass}
                   onChange={(e) => setAuthPass(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") handleLogin();
+                    if (e.key === "Enter") runLogin();
                   }}
                 />
               </div>
-              <button
-                type="button"
+              <LoadingButton
                 className="btn primary"
+                id="signInBtn"
                 style={{ width: "100%" }}
-                onClick={handleLogin}
+                onClick={() => runLogin()}
+                loading={loggingIn}
+                loadingText="Signing in…"
               >
                 Sign in
-              </button>
-              <div className="demo-creds">
-                <span>Demo account</span>
-                <button
-                  type="button"
-                  className="demo-fill"
-                  onClick={() => {
-                    setAuthUser(DEFAULT_ADMIN_USERNAME);
-                    setAuthPass("Registrar2026!");
-                  }}
-                >
-                  <code>registrar</code> / <code>Registrar2026!</code> · Use
-                </button>
-              </div>
+              </LoadingButton>
             </div>
-            <SystemSwitch
-              href={CLUB_URL}
-              question="Are you a club officer or adviser?"
-              label="Go to Club Console"
-            />
+            <Link href="/events" className="reset-link" style={{ textDecoration: "none" }}>
+              Browse Campus Events &amp; Announcements &rarr;
+            </Link>
           </div>
         </div>
       </div>
@@ -376,15 +387,6 @@ function RegistrarConsoleInner() {
         })}
 
         <div className="nav-foot">
-          <a
-            href={CLUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="system-link"
-          >
-            <span>Club Console</span>
-            <span aria-hidden="true">↗</span>
-          </a>
           <button
             type="button"
             className="btn ghost small"
@@ -397,6 +399,8 @@ function RegistrarConsoleInner() {
       </div>
 
       <main id="main">
+        <div key={route} className="route-bar" aria-hidden="true" />
+        <div key={`view-${route}`} className="view-enter">
         {route === "dashboard" && <RegistrarDashboardView state={state} />}
         {route === "applications" && (
           <RegistrarApplicationsView
@@ -414,7 +418,13 @@ function RegistrarConsoleInner() {
         {route === "events" && (
           <RegistrarEventAppsView
             eventApps={state.eventApps}
-            onDecide={handleDecideEventApp}
+            sharedClubs={sharedClubs}
+            announcements={announcements}
+            onAnnouncementsChange={setAnnouncements}
+            onDecide={(app, dec, note) => {
+              handleDecideEventApp(app, dec, note);
+              setSharedClubs(Store.read().clubs);
+            }}
           />
         )}
         {route === "calendar" && (
@@ -436,6 +446,7 @@ function RegistrarConsoleInner() {
             }}
           />
         )}
+        </div>
       </main>
     </div>
   );

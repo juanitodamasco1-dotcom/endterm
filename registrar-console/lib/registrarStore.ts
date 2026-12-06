@@ -31,7 +31,7 @@ export const REGISTRAR_NAV: {
   { id: "dashboard", label: "Dashboard", icon: "◆" },
   { id: "applications", label: "Applications", icon: "✉" },
   { id: "clubs", label: "Clubs Registry", icon: "☰" },
-  { id: "events", label: "Event Applications", icon: "▤" },
+  { id: "events", label: "Events & Feed", icon: "▤" },
   { id: "calendar", label: "Calendar", icon: "▦" },
   { id: "reports", label: "Reports", icon: "◔" },
   { id: "settings", label: "Settings", icon: "●" },
@@ -64,7 +64,7 @@ export function defaultRegistrarState(): RegistrarState {
 function isImg(s: unknown): s is string {
   return (
     typeof s === "string" &&
-    /^data:image\/(png|jpe?g|gif|webp);base64,/.test(s)
+    /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/.test(s)
   );
 }
 
@@ -80,7 +80,7 @@ export function syncSharedIntoRegistrar(base: RegistrarState): RegistrarState {
   db.clubs.forEach((rec) => {
     const acc = rec.account;
     const ap = acc?.application;
-    if (!ap) return;
+    if (!ap || acc.status === "unregistered") return;
 
     const pres = (rec.members || []).find((m) => m.role === "President");
     const P = {

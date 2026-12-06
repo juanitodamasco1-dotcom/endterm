@@ -9,8 +9,9 @@ import {
   Store,
   writeSessionEmail,
 } from "@/lib/store";
-import { Club, RouteId } from "@/types/club";
+import { Announcement, Club, RouteId } from "@/types/club";
 import { ToastProvider, useToast } from "@/components/ToastProvider";
+import { ConsoleSkeleton, ScreenLoader, useMinDelay } from "@/components/Loading";
 import { LandingView } from "@/components/views/LandingView";
 import { PendingShellView } from "@/components/views/PendingShellView";
 import { OverviewView } from "@/components/views/OverviewView";
@@ -43,9 +44,13 @@ function useIsClient(): boolean {
 function ClubConsoleInner() {
   const { toast } = useToast();
   const ready = useIsClient();
+  const booted = useMinDelay(500);
   const [clubs, setClubs] = useState<Club[]>(() => Store.read().clubs);
   const [standing, setStanding] = useState<Record<string, string>>(
     () => Store.read().standing
+  );
+  const [announcements, setAnnouncements] = useState<Announcement[]>(
+    () => Store.read().announcements || []
   );
   const [sessionEmail, setSessionEmail] = useState<string | null>(() =>
     readSessionEmail()
@@ -58,6 +63,7 @@ function ClubConsoleInner() {
       const latest = Store.read();
       setClubs(latest.clubs);
       setStanding(latest.standing);
+      setAnnouncements(latest.announcements || []);
     });
   }, []);
 
@@ -85,8 +91,11 @@ function ClubConsoleInner() {
   const handleUpdateClub = useCallback(
     (updatedClub: Club, nextSessionEmail?: string) => {
       const targetEmail = nextSessionEmail ?? sessionEmail;
-      const nextClubs = saveClubRecord(updatedClub, targetEmail, (m) =>
-        toast(m, true)
+      const nextClubs = saveClubRecord(
+        updatedClub,
+        targetEmail,
+        (m) => toast(m, true),
+        sessionEmail
       );
       setClubs(nextClubs);
       if (nextSessionEmail) setSessionEmail(nextSessionEmail);
@@ -95,7 +104,11 @@ function ClubConsoleInner() {
   );
 
   if (!ready) {
-    return <div id="app" />;
+    // Must match the server render exactly (no session info on the server).
+    return <div id="app"><ScreenLoader /></div>;
+  }
+  if (!booted) {
+    return sessionEmail ? <ConsoleSkeleton /> : <div id="app"><ScreenLoader /></div>;
   }
 
   if (!sessionEmail) {
@@ -130,6 +143,7 @@ function ClubConsoleInner() {
       <div id="app">
         <PendingShellView
           club={activeClub}
+          clubs={clubs}
           onLogout={handleLogout}
           onResubmit={(updated, newEmail) => handleUpdateClub(updated, newEmail)}
         />
@@ -189,6 +203,8 @@ function ClubConsoleInner() {
       </div>
 
       <main id="main">
+        <div key={route} className="route-bar" aria-hidden="true" />
+        <div key={`view-${route}`} className="view-enter">
         {suspended && (
           <div
             className="card"
@@ -213,8 +229,10 @@ function ClubConsoleInner() {
           <EventsView
             club={activeClub}
             allClubs={clubs}
+            announcements={announcements}
             suspended={suspended}
             onUpdateClub={handleUpdateClub}
+            onAnnouncementsChange={setAnnouncements}
           />
         )}
         {route === "calendar" && (
@@ -230,6 +248,7 @@ function ClubConsoleInner() {
             }}
           />
         )}
+        </div>
       </main>
     </div>
   );

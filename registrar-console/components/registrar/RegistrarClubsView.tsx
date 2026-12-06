@@ -2,7 +2,25 @@
 
 import React, { useState } from "react";
 import { fmtDate, fullName } from "@/lib/utils";
+import { useFastSearch } from "@/lib/search";
 import { RegistrarClub } from "@/types/registrar";
+import { LoadingButton, SearchInput } from "@/components/Loading";
+
+const CLUB_SEARCH_FIELDS = (c: RegistrarClub): unknown[] => [
+  c.name,
+  c.category,
+  c.id,
+  fullName(c.adviserFirstName, c.adviserMiddleName, c.adviserLastName, c.adviserExtName),
+  c.adviserEmail,
+  fullName(
+    c.presidentFirstName,
+    c.presidentMiddleName,
+    c.presidentLastName,
+    c.presidentExtName
+  ),
+  c.presidentEmail,
+  c.status,
+];
 
 interface RegistrarClubsViewProps {
   clubs: RegistrarClub[];
@@ -14,8 +32,19 @@ export function RegistrarClubsView({
   onToggleClub,
 }: RegistrarClubsViewProps) {
   const [search, setSearch] = useState("");
-  const q = search.toLowerCase();
-  const rows = clubs.filter((c) => !q || c.name.toLowerCase().includes(q));
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const { results: rows, isSearching } = useFastSearch(
+    clubs,
+    CLUB_SEARCH_FIELDS,
+    search
+  );
+
+  const handleToggle = async (c: RegistrarClub) => {
+    setTogglingId(c.id);
+    await new Promise((r) => setTimeout(r, 350));
+    onToggleClub(c);
+    setTogglingId(null);
+  };
 
   return (
     <>
@@ -28,16 +57,18 @@ export function RegistrarClubsView({
       </div>
 
       <div className="search-bar">
-        <input
+        <SearchInput
           id="clubSearch"
-          placeholder="Search clubs…"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={setSearch}
+          placeholder="Search clubs…"
+          isSearching={isSearching}
+          count={rows.length}
         />
       </div>
 
       <div className="card">
-        <div className="table-wrap">
+        <div className={`table-wrap${isSearching ? " is-stale" : ""}`}>
           {!rows.length ? (
             <div className="empty">
               <div className="big">No clubs yet</div>
@@ -76,13 +107,14 @@ export function RegistrarClubsView({
                     </td>
                     <td>
                       <div className="row-actions">
-                        <button
-                          type="button"
+                        <LoadingButton
                           className="btn small"
-                          onClick={() => onToggleClub(c)}
+                          onClick={() => handleToggle(c)}
+                          loading={togglingId === c.id}
+                          loadingText={c.status === "active" ? "Suspending…" : "Updating…"}
                         >
                           {c.status === "active" ? "Suspend" : "Reactivate"}
-                        </button>
+                        </LoadingButton>
                       </div>
                     </td>
                   </tr>

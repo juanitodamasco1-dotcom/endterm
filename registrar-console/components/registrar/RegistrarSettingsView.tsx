@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { sha256Hex } from "@/lib/utils";
+import { LoadingButton, useAsyncAction } from "@/components/Loading";
 import { useToast } from "@/components/ToastProvider";
 
 interface RegistrarSettingsViewProps {
@@ -47,6 +48,9 @@ export function RegistrarSettingsView({
     toast("Console data cleared.");
   };
 
+  const [runUpdatePass, updatingPass] = useAsyncAction(handleUpdatePass, 450);
+  const [runReset, resetting] = useAsyncAction(handleReset, 400);
+
   return (
     <>
       <div className="page-head">
@@ -79,13 +83,14 @@ export function RegistrarSettingsView({
             onChange={(e) => setP2(e.target.value)}
           />
         </div>
-        <button
-          type="button"
+        <LoadingButton
           className="btn primary"
-          onClick={handleUpdatePass}
+          onClick={() => runUpdatePass()}
+          loading={updatingPass}
+          loadingText="Updating…"
         >
           Update password
-        </button>
+        </LoadingButton>
       </div>
 
       <div className="card" style={{ maxWidth: "480px", marginTop: "16px" }}>
@@ -97,9 +102,14 @@ export function RegistrarSettingsView({
           this console in this browser. Club-submitted data in the shared store
           is not affected.
         </p>
-        <button type="button" className="btn danger" onClick={handleReset}>
+        <LoadingButton
+          className="btn danger"
+          onClick={() => runReset()}
+          loading={resetting}
+          loadingText="Clearing…"
+        >
           Clear all data
-        </button>
+        </LoadingButton>
       </div>
     </>
   );

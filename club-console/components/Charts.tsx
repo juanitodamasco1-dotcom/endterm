@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 
 export interface ChartDatum {
   label: string;
@@ -8,14 +8,20 @@ export interface ChartDatum {
   color?: string;
 }
 
-const PALETTE = [
-  "var(--accent)",
-  "var(--accent2)",
-  "#8B6BA8",
-  "#C9A227",
-  "#5B8C5A",
-  "#B0554F",
-  "#4E7FA6",
+export interface SeriesItem {
+  name: string;
+  color?: string;
+  values: number[];
+}
+
+export const REPORT_PALETTE = [
+  "#1890FF", // crisp blue
+  "#73C04D", // lime green
+  "#8A5CF5", // purple
+  "#E84A7F", // magenta/rose
+  "#F5A623", // warm amber
+  "#26B99A", // teal
+  "#E5484D", // coral red
 ];
 
 function truncateLabel(s: string, n: number): string {
@@ -23,96 +29,670 @@ function truncateLabel(s: string, n: number): string {
   return str.length > n ? `${str.slice(0, n - 1)}…` : str;
 }
 
-export function BarChart({
-  data,
-  width = 520,
-  height: baseHeight = 220,
+function niceCeil(maxVal: number, ticks = 5): { top: number; step: number; levels: number[] } {
+  if (maxVal <= 0) {
+    return { top: ticks, step: 1, levels: Array.from({ length: ticks + 1 }, (_, i) => i) };
+  }
+  const rawStep = maxVal / ticks;
+  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const norm = rawStep / mag;
+  const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+  const step = Math.max(1, niceNorm * mag);
+  const top = Math.ceil(maxVal / step) * step;
+  const count = Math.round(top / step);
+  const levels = Array.from({ length: count + 1 }, (_, i) => i * step);
+  return { top, step, levels };
+}
+
+/** Top KPI summary card matching the analytics dashboard aesthetic. */
+export function ReportStatCard({
+  label,
+  value,
+  unit,
+  icon,
+  tone = "blue",
+  muted = false,
 }: {
-  data: ChartDatum[];
+  label: string;
+  value: number | string;
+  unit?: string;
+  icon?: React.ReactNode;
+  tone?: "blue" | "green" | "amber" | "red" | "purple";
+  muted?: boolean;
+}) {
+  return (
+    <div className={`report-kpi${muted ? " is-muted" : ""}`}>
+      <div className="report-kpi-label">{label}</div>
+      <div className="report-kpi-main">
+        {icon && <span className={`report-kpi-icon tone-${tone}`}>{icon}</span>}
+        <span className={`report-kpi-val${muted ? " tone-muted" : ""}`}>{value}</span>
+        {unit && <span className="report-kpi-unit">{unit}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Card shell with title, inline count subtitle, and right-aligned filter pills/selects. */
+export function ReportPanel({
+  title,
+  subtitle,
+  controls,
+  children,
+  className = "",
+}: {
+  title: string;
+  subtitle?: string;
+  controls?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`card report-panel ${className}`.trim()}>
+      <div className="report-panel-head">
+        <div className="report-panel-titles">
+          <h3 className="report-panel-title">{title}</h3>
+          {subtitle && <span className="report-panel-sub">{subtitle}</span>}
+        </div>
+        {controls && <div className="report-panel-controls">{controls}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Interactive legend pills (click to toggle a series on/off). */
+export function InteractiveLegend({
+  items,
+  hidden,
+  onToggle,
+}: {
+  items: { name: string; color: string }[];
+  hidden?: Set<string>;
+  onToggle?: (name: string) => void;
+}) {
+  return (
+    <div className="report-legend">
+      {items.map((it) => {
+        const off = hidden?.has(it.name);
+        return (
+          <button
+            key={it.name}
+            type="button"
+            className={`report-legend-item${off ? " is-off" : ""}`}
+            onClick={() => onToggle?.(it.name)}
+            title={onToggle ? "Click to toggle series" : undefined}
+          >
+            <span
+              className="report-legend-swatch"
+              style={{ background: off ? "var(--line)" : it.color }}
+            />
+            <span>{it.name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Monotone-clamped smooth cubic bezier path (never overshoots below 0 or past neighbors). */
+function smoothPath(pts: readonly (readonly [number, number])[]): string {
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M${pts[0][0]},${pts[0][1]}`;
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i === 0 ? 0 : i - 1];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+    const minY = Math.min(p1[1], p2[1]);
+    const maxY = Math.max(p1[1], p2[1]);
+    const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const cp1y = Math.min(maxY, Math.max(minY, p1[1] + (p2[1] - p0[1]) / 6));
+    const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const cp2y = Math.min(maxY, Math.max(minY, p2[1] - (p3[1] - p1[1]) / 6));
+    d += ` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+/** Multi-series smooth spline line chart with horizontal gridlines, interactive legend & hover callout. */
+export function MultiLineChart({
+  labels,
+  series,
+  width = 760,
+  height = 230,
+  unit = "",
+}: {
+  labels: string[];
+  series: SeriesItem[];
   width?: number;
   height?: number;
+  unit?: string;
 }) {
-  const pad = 34;
-  const n = data.length || 1;
-  const gap = (width - pad * 2) / n;
-  // Rotate category labels when columns get narrow so they don't collide.
-  const rotate = gap < 64;
-  const bottom = rotate ? 62 : 30;
-  const height = baseHeight + (rotate ? bottom - 30 : 0);
-  const maxChars = rotate ? 14 : Math.max(4, Math.floor(gap / 6.2));
-  const max = Math.max(1, ...data.map((d) => d.value));
-  const chartW = width - pad * 2;
-  const chartH = height - bottom - 14;
-  const bw = Math.min(56, (chartW / n) * 0.58);
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  const toggle = (name: string) => {
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
+  const activeSeries = useMemo(
+    () =>
+      series
+        .map((s, idx) => ({
+          ...s,
+          color: s.color || REPORT_PALETTE[idx % REPORT_PALETTE.length],
+        }))
+        .filter((s) => !hidden.has(s.name)),
+    [series, hidden]
+  );
+
+  const legendItems = useMemo(
+    () =>
+      series.map((s, idx) => ({
+        name: s.name,
+        color: s.color || REPORT_PALETTE[idx % REPORT_PALETTE.length],
+      })),
+    [series]
+  );
+
+  const padL = 36;
+  const padR = 28;
+  const padT = 18;
+  const padB = 30;
+  const chartW = width - padL - padR;
+  const chartH = height - padT - padB;
+
+  const rawMax = Math.max(
+    1,
+    ...activeSeries.flatMap((s) => s.values),
+    1
+  );
+  const { top, levels } = niceCeil(rawMax, 5);
+  const n = Math.max(labels.length, 1);
+  const stepX = n > 1 ? chartW / (n - 1) : 0;
+  const xAt = (i: number) => (n > 1 ? padL + stepX * i : padL + chartW / 2);
+  const yAt = (v: number) => padT + chartH - (Math.max(0, v) / top) * chartH;
 
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      width="100%"
-      height={height}
-      xmlns="http://www.w3.org/2000/svg"
-      role="img"
-    >
-      <line
-        x1={pad}
-        y1={height - bottom}
-        x2={width - pad + 8}
-        y2={height - bottom}
-        stroke="var(--line)"
-        strokeWidth="1"
-      />
-      {data.map((d, i) => {
-        const x = pad + gap * i + (gap - bw) / 2;
-        const bh = max > 0 ? (d.value / max) * chartH : 0;
-        const y = 14 + (chartH - bh);
-        const color = d.color || PALETTE[i % PALETTE.length];
-        return (
-          <g key={`${d.label}-${i}`}>
-            <rect
-              x={x}
-              y={y}
-              width={bw}
-              height={Math.max(bh, 1)}
-              rx={4}
-              fill={color}
+    <div className="report-chart-wrap">
+      {legendItems.length > 0 && (
+        <InteractiveLegend items={legendItems} hidden={hidden} onToggle={toggle} />
+      )}
+      <div style={{ position: "relative" }}>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          width="100%"
+          style={{ height: "auto", display: "block" }}
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          onMouseLeave={() => setHoverIdx(null)}
+        >
+          {/* Horizontal gridlines + Y-axis labels */}
+          {levels.map((lv) => {
+            const y = yAt(lv);
+            return (
+              <g key={lv}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={width - padR}
+                  y2={y}
+                  stroke="var(--line)"
+                  strokeOpacity={0.65}
+                  strokeWidth="1"
+                />
+                <text
+                  x={padL - 10}
+                  y={y + 3.5}
+                  fontSize="10.5"
+                  textAnchor="end"
+                  fill="var(--ink-soft)"
+                  fontFamily="var(--font-body)"
+                >
+                  {lv}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Smooth splines */}
+          {activeSeries.map((s) => {
+            const pts = labels.map((_, i) => [xAt(i), yAt(s.values[i] || 0)] as const);
+            const path = smoothPath(pts);
+            return (
+              <g key={s.name}>
+                <path
+                  d={path}
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+                {hoverIdx !== null && pts[hoverIdx] && (
+                  <circle
+                    cx={pts[hoverIdx][0]}
+                    cy={pts[hoverIdx][1]}
+                    r="4.5"
+                    fill={s.color}
+                    stroke="var(--card)"
+                    strokeWidth="2"
+                  />
+                )}
+              </g>
+            );
+          })}
+
+          {/* Hover vertical guide */}
+          {hoverIdx !== null && labels[hoverIdx] !== undefined && (
+            <line
+              x1={xAt(hoverIdx)}
+              y1={padT}
+              x2={xAt(hoverIdx)}
+              y2={padT + chartH}
+              stroke="var(--ink-soft)"
+              strokeDasharray="3 3"
+              strokeOpacity={0.45}
             />
+          )}
+
+          {/* X-axis labels */}
+          {labels.map((lb, i) => (
             <text
-              x={x + bw / 2}
-              y={y - 6}
+              key={`${lb}-${i}`}
+              x={xAt(i)}
+              y={height - 8}
               fontSize="11"
-              textAnchor="middle"
-              fill="var(--ink)"
-              fontFamily="var(--font-body)"
-            >
-              {d.value}
-            </text>
-            <text
-              x={x + bw / 2}
-              y={rotate ? height - bottom + 14 : height - 10}
-              fontSize="10.5"
-              textAnchor={rotate ? "end" : "middle"}
-              transform={
-                rotate
-                  ? `rotate(-35 ${x + bw / 2} ${height - bottom + 14})`
-                  : undefined
+              textAnchor={
+                labels.length > 1 && i === 0
+                  ? "start"
+                  : labels.length > 1 && i === labels.length - 1
+                  ? "end"
+                  : "middle"
               }
               fill="var(--ink-soft)"
               fontFamily="var(--font-body)"
             >
-              <title>{d.label}</title>
-              {truncateLabel(d.label, maxChars)}
+              {truncateLabel(lb, 12)}
             </text>
-          </g>
-        );
-      })}
-    </svg>
+          ))}
+
+          {/* Invisible hover columns */}
+          {labels.map((_, i) => {
+            const colW = n > 1 ? chartW / n : chartW;
+            const x = n > 1 ? padL + (i / (n - 1)) * chartW - colW / 2 : padL;
+            return (
+              <rect
+                key={i}
+                x={Math.max(padL, x)}
+                y={padT}
+                width={colW}
+                height={chartH}
+                fill="transparent"
+                onMouseEnter={() => setHoverIdx(i)}
+              />
+            );
+          })}
+        </svg>
+
+        {hoverIdx !== null && activeSeries.length > 0 && (
+          <div
+            className="chart-tooltip"
+            style={{
+              left: `${((xAt(hoverIdx) / width) * 100).toFixed(1)}%`,
+              top: "12px",
+            }}
+          >
+            <div className="chart-tooltip-title">{labels[hoverIdx]}</div>
+            {activeSeries.map((s) => (
+              <div key={s.name} className="chart-tooltip-row">
+                <span className="chart-tooltip-dot" style={{ background: s.color }} />
+                <span>
+                  {s.values[hoverIdx] || 0}
+                  {unit ? ` ${unit}` : ""} · {s.name}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Clean vertical bar chart with Y-axis gridlines, solid accent color & dark hover callout badge. */
+export function BarChart({
+  data,
+  width = 400,
+  height: baseHeight = 215,
+  barColor,
+  unit = "",
+}: {
+  data: ChartDatum[];
+  width?: number;
+  height?: number;
+  barColor?: string;
+  unit?: string;
+}) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  const padL = 36;
+  const padR = 16;
+  const padT = 26;
+  const n = Math.max(data.length, 1);
+  const chartW = width - padL - padR;
+  const gap = chartW / n;
+  const rotate = gap < 58;
+  const padB = rotate ? 60 : 30;
+  const height = baseHeight + (rotate ? padB - 30 : 0);
+  const chartH = height - padT - padB;
+  const maxChars = rotate ? 14 : Math.max(5, Math.floor(gap / 6.2));
+
+  const rawMax = Math.max(1, ...data.map((d) => d.value));
+  const { top, levels } = niceCeil(rawMax, 5);
+  const bw = Math.min(34, Math.max(12, gap * 0.44));
+  const yAt = (v: number) => padT + chartH - (Math.max(0, v) / top) * chartH;
+
+  return (
+    <div style={{ position: "relative" }}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        width="100%"
+        style={{ height: "auto", display: "block" }}
+        xmlns="http://www.w3.org/2000/svg"
+        role="img"
+        onMouseLeave={() => setHoverIdx(null)}
+      >
+        {/* Horizontal gridlines + Y labels */}
+        {levels.map((lv) => {
+          const y = yAt(lv);
+          return (
+            <g key={lv}>
+              <line
+                x1={padL}
+                y1={y}
+                x2={width - padR}
+                y2={y}
+                stroke="var(--line)"
+                strokeOpacity={0.65}
+                strokeWidth="1"
+              />
+              <text
+                x={padL - 8}
+                y={y + 3.5}
+                fontSize="10.5"
+                textAnchor="end"
+                fill="var(--ink-soft)"
+                fontFamily="var(--font-body)"
+              >
+                {lv}
+              </text>
+            </g>
+          );
+        })}
+
+        {data.map((d, i) => {
+          const cx = padL + gap * i + gap / 2;
+          const x = cx - bw / 2;
+          const bh = top > 0 ? (Math.max(0, d.value) / top) * chartH : 0;
+          const y = padT + (chartH - bh);
+          const color = barColor || d.color || REPORT_PALETTE[i % REPORT_PALETTE.length];
+          const isHover = hoverIdx === i;
+
+          return (
+            <g
+              key={`${d.label}-${i}`}
+              onMouseEnter={() => setHoverIdx(i)}
+              style={{ cursor: "pointer" }}
+            >
+              {/* Full-column hover hit target */}
+              <rect
+                x={padL + gap * i}
+                y={padT}
+                width={gap}
+                height={chartH}
+                fill={isHover ? "var(--paper)" : "transparent"}
+                opacity={isHover ? 0.5 : 0}
+              />
+              <rect
+                x={x}
+                y={d.value > 0 ? y : padT + chartH - 2}
+                width={bw}
+                height={d.value > 0 ? Math.max(bh, 2) : 2}
+                rx={2}
+                fill={color}
+                opacity={hoverIdx === null || isHover ? 1 : 0.78}
+              />
+              <text
+                x={cx}
+                y={rotate ? height - padB + 14 : height - 9}
+                fontSize="10.5"
+                textAnchor={rotate ? "end" : "middle"}
+                transform={
+                  rotate
+                    ? `rotate(-32 ${cx} ${height - padB + 14})`
+                    : undefined
+                }
+                fill="var(--ink-soft)"
+                fontFamily="var(--font-body)"
+              >
+                <title>{d.label}</title>
+                {truncateLabel(d.label, maxChars)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+
+      {hoverIdx !== null && data[hoverIdx] && (
+        <div
+          className="chart-callout"
+          style={{
+            left: `${(((padL + gap * hoverIdx + gap / 2) / width) * 100).toFixed(1)}%`,
+            top: `${Math.max(
+              2,
+              ((yAt(data[hoverIdx].value) - 34) / height) * 100
+            ).toFixed(1)}%`,
+          }}
+        >
+          {data[hoverIdx].value}
+          {unit ? ` ${unit}` : ""}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Clustered multi-series bar chart with legend toggles & dark multi-row hover tooltip. */
+export function GroupedBarChart({
+  labels,
+  series,
+  width = 760,
+  height = 235,
+  unit = "",
+}: {
+  labels: string[];
+  series: SeriesItem[];
+  width?: number;
+  height?: number;
+  unit?: string;
+}) {
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  const toggle = (name: string) => {
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
+  const activeSeries = useMemo(
+    () =>
+      series
+        .map((s, idx) => ({
+          ...s,
+          color: s.color || REPORT_PALETTE[idx % REPORT_PALETTE.length],
+        }))
+        .filter((s) => !hidden.has(s.name)),
+    [series, hidden]
+  );
+
+  const legendItems = useMemo(
+    () =>
+      series.map((s, idx) => ({
+        name: s.name,
+        color: s.color || REPORT_PALETTE[idx % REPORT_PALETTE.length],
+      })),
+    [series]
+  );
+
+  const padL = 38;
+  const padR = 20;
+  const padT = 20;
+  const padB = 32;
+  const chartW = width - padL - padR;
+  const chartH = height - padT - padB;
+
+  const rawMax = Math.max(1, ...activeSeries.flatMap((s) => s.values));
+  const { top, levels } = niceCeil(rawMax, 5);
+  const n = Math.max(labels.length, 1);
+  const groupGap = chartW / n;
+  const k = Math.max(activeSeries.length, 1);
+  const clusterMaxW = Math.min(58, groupGap * 0.62);
+  const barGap = 2.5;
+  const bw = Math.max(4, Math.min(12, (clusterMaxW - barGap * (k - 1)) / k));
+  const clusterW = bw * k + barGap * (k - 1);
+  const yAt = (v: number) => padT + chartH - (Math.max(0, v) / top) * chartH;
+
+  return (
+    <div className="report-chart-wrap">
+      {legendItems.length > 0 && (
+        <InteractiveLegend items={legendItems} hidden={hidden} onToggle={toggle} />
+      )}
+      <div style={{ position: "relative" }}>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          width="100%"
+          style={{ height: "auto", display: "block" }}
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          onMouseLeave={() => setHoverIdx(null)}
+        >
+          {levels.map((lv) => {
+            const y = yAt(lv);
+            return (
+              <g key={lv}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={width - padR}
+                  y2={y}
+                  stroke="var(--line)"
+                  strokeOpacity={0.65}
+                  strokeWidth="1"
+                />
+                <text
+                  x={padL - 8}
+                  y={y + 3.5}
+                  fontSize="10.5"
+                  textAnchor="end"
+                  fill="var(--ink-soft)"
+                  fontFamily="var(--font-body)"
+                >
+                  {lv}
+                </text>
+              </g>
+            );
+          })}
+
+          {labels.map((lb, gi) => {
+            const gCenter = padL + groupGap * gi + groupGap / 2;
+            const startX = gCenter - clusterW / 2;
+            const isHover = hoverIdx === gi;
+
+            return (
+              <g
+                key={`${lb}-${gi}`}
+                onMouseEnter={() => setHoverIdx(gi)}
+                style={{ cursor: "pointer" }}
+              >
+                <rect
+                  x={padL + groupGap * gi}
+                  y={padT}
+                  width={groupGap}
+                  height={chartH}
+                  fill={isHover ? "var(--paper)" : "transparent"}
+                  opacity={isHover ? 0.55 : 0}
+                />
+                {activeSeries.map((s, si) => {
+                  const val = s.values[gi] || 0;
+                  const bh = top > 0 ? (Math.max(0, val) / top) * chartH : 0;
+                  const x = startX + si * (bw + barGap);
+                  const y = padT + (chartH - bh);
+                  return (
+                    <rect
+                      key={s.name}
+                      x={x}
+                      y={val > 0 ? y : padT + chartH - 2}
+                      width={bw}
+                      height={val > 0 ? Math.max(bh, 2) : 2}
+                      rx={1.5}
+                      fill={s.color}
+                    />
+                  );
+                })}
+                <text
+                  x={gCenter}
+                  y={height - 9}
+                  fontSize="10.5"
+                  textAnchor="middle"
+                  fill="var(--ink-soft)"
+                  fontFamily="var(--font-body)"
+                >
+                  {truncateLabel(lb, 12)}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+
+        {hoverIdx !== null && activeSeries.length > 0 && (
+          <div
+            className="chart-tooltip"
+            style={{
+              left: `${(((padL + groupGap * hoverIdx + groupGap / 2) / width) * 100).toFixed(1)}%`,
+              top: "12px",
+            }}
+          >
+            <div className="chart-tooltip-title">{labels[hoverIdx]}</div>
+            {activeSeries.map((s) => (
+              <div key={s.name} className="chart-tooltip-row">
+                <span className="chart-tooltip-dot" style={{ background: s.color }} />
+                <span>
+                  {s.values[hoverIdx] || 0}
+                  {unit ? ` ${unit}` : ""} · {s.name}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
 export function DonutChart({
   data,
-  width = 200,
-  height = 200,
+  width = 190,
+  height = 190,
 }: {
   data: ChartDatum[];
   width?: number;
@@ -121,7 +701,7 @@ export function DonutChart({
   const cx = width / 2;
   const cy = height / 2;
   const r = Math.min(width, height) / 2 - 10;
-  const r2 = r * 0.58;
+  const r2 = r * 0.62;
   const total = data.reduce((a, d) => a + d.value, 0);
 
   if (total <= 0) {
@@ -139,7 +719,7 @@ export function DonutChart({
           r={r}
           fill="none"
           stroke="var(--line)"
-          strokeWidth="18"
+          strokeWidth="16"
         />
       </svg>
     );
@@ -153,9 +733,7 @@ export function DonutChart({
       if (frac <= 0) {
         return { ang: a1, items: acc.items };
       }
-      const color = d.color || PALETTE[i % PALETTE.length];
-      // A single 100% slice has identical start/end points, so an SVG arc
-      // would render nothing — draw a full ring instead.
+      const color = d.color || REPORT_PALETTE[i % REPORT_PALETTE.length];
       if (frac >= 0.9999) {
         acc.items.push(
           <circle
@@ -198,10 +776,10 @@ export function DonutChart({
       <text
         x={cx}
         y={cy - 2}
-        fontSize="19"
+        fontSize="20"
         textAnchor="middle"
         fill="var(--ink)"
-        fontFamily="var(--font-display)"
+        fontFamily="var(--font-body)"
         fontWeight="600"
       >
         {total}
@@ -209,7 +787,7 @@ export function DonutChart({
       <text
         x={cx}
         y={cy + 15}
-        fontSize="9.5"
+        fontSize="10"
         textAnchor="middle"
         fill="var(--ink-soft)"
         fontFamily="var(--font-body)"
@@ -222,13 +800,15 @@ export function DonutChart({
 
 export function ChartLegend({ data }: { data: ChartDatum[] }) {
   return (
-    <div className="chart-legend">
+    <div className="report-legend" style={{ marginTop: 10 }}>
       {data.map((d, i) => {
-        const color = d.color || PALETTE[i % PALETTE.length];
+        const color = d.color || REPORT_PALETTE[i % REPORT_PALETTE.length];
         return (
-          <span key={`${d.label}-${i}`} className="legend-item">
-            <span className="legend-dot" style={{ background: color }} />
-            {d.label} ({d.value})
+          <span key={`${d.label}-${i}`} className="report-legend-item" style={{ cursor: "default" }}>
+            <span className="report-legend-swatch" style={{ background: color }} />
+            <span>
+              {d.label} ({d.value})
+            </span>
           </span>
         );
       })}
@@ -239,76 +819,21 @@ export function ChartLegend({ data }: { data: ChartDatum[] }) {
 export function LineChart({
   data,
   width = 520,
-  height = 200,
+  height = 220,
+  unit = "",
 }: {
   data: ChartDatum[];
   width?: number;
   height?: number;
+  unit?: string;
 }) {
-  const pad = 34;
-  const bottom = 28;
-  const top = 16;
-  const max = Math.max(1, ...data.map((d) => d.value));
-  const n = data.length;
-  const chartW = width - pad * 2;
-  const chartH = height - top - bottom;
-  const step = n > 1 ? chartW / (n - 1) : 0;
-  const pts = data.map((d, i) => {
-    const x = pad + step * i;
-    const y = top + (chartH - (d.value / max) * chartH);
-    return [x, y] as const;
-  });
-
-  if (pts.length === 0) return null;
-
-  const line = pts
-    .map((p, i) => `${i === 0 ? "M" : "L"}${p[0]},${p[1]}`)
-    .join(" ");
-  const area = `${line} L${pts[pts.length - 1][0]},${height - bottom} L${pts[0][0]},${height - bottom} Z`;
-
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      width="100%"
+    <MultiLineChart
+      labels={data.map((d) => d.label)}
+      series={[{ name: "Total", values: data.map((d) => d.value), color: "#1890FF" }]}
+      width={width}
       height={height}
-      xmlns="http://www.w3.org/2000/svg"
-      role="img"
-    >
-      <line
-        x1={pad}
-        y1={height - bottom}
-        x2={width - pad}
-        y2={height - bottom}
-        stroke="var(--line)"
-        strokeWidth="1"
-      />
-      <path d={area} fill="var(--accent)" opacity="0.12" />
-      <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2.2" />
-      {pts.map((p, i) => (
-        <g key={`${data[i].label}-${i}`}>
-          <circle cx={p[0]} cy={p[1]} r="3.2" fill="var(--accent)" />
-          <text
-            x={p[0]}
-            y={p[1] - 9}
-            fontSize="10.5"
-            textAnchor="middle"
-            fill="var(--ink)"
-            fontFamily="var(--font-body)"
-          >
-            {data[i].value}
-          </text>
-          <text
-            x={p[0]}
-            y={height - 8}
-            fontSize="10"
-            textAnchor="middle"
-            fill="var(--ink-soft)"
-            fontFamily="var(--font-body)"
-          >
-            {truncateLabel(data[i].label, 8)}
-          </text>
-        </g>
-      ))}
-    </svg>
+      unit={unit}
+    />
   );
 }

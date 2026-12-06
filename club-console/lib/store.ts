@@ -1,6 +1,7 @@
 import { SESSION_KEY, STORE_KEY } from "@/lib/constants";
+import { getDefaultAnnouncements } from "@/lib/defaultAnnouncements";
 import { getDefaultClubs } from "@/lib/defaultClubs";
-import { Club, SharedDb } from "@/types/club";
+import { Announcement, Club, SharedDb } from "@/types/club";
 
 const LEGACY_KEYS = [
   "campus_shared_v1",
@@ -24,7 +25,11 @@ export const Store = {
   read(): SharedDb {
     clearLegacyOnce();
     if (typeof window === "undefined") {
-      return { clubs: getDefaultClubs(), standing: {} };
+      return {
+        clubs: getDefaultClubs(),
+        standing: {},
+        announcements: getDefaultAnnouncements(),
+      };
     }
     try {
       const raw = localStorage.getItem(STORE_KEY);
@@ -32,13 +37,25 @@ export const Store = {
         const parsed = JSON.parse(raw) as SharedDb;
         if (parsed && Array.isArray(parsed.clubs) && parsed.clubs.length > 0) {
           parsed.standing = parsed.standing || {};
+          if (!Array.isArray(parsed.announcements)) {
+            parsed.announcements = getDefaultAnnouncements();
+            try {
+              localStorage.setItem(STORE_KEY, JSON.stringify(parsed));
+            } catch {
+              // ignore storage errors
+            }
+          }
           return parsed;
         }
       }
     } catch {
       // ignore parse errors
     }
-    const db: SharedDb = { clubs: getDefaultClubs(), standing: {} };
+    const db: SharedDb = {
+      clubs: getDefaultClubs(),
+      standing: {},
+      announcements: getDefaultAnnouncements(),
+    };
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(db));
     } catch {
@@ -105,12 +122,18 @@ export function isSuspended(club: Club | null, standing?: Record<string, string>
 export function saveClubRecord(
   mine: Club,
   sessionEmail: string | null,
-  onError?: (msg: string) => void
+  onError?: (msg: string) => void,
+  previousEmail?: string | null
 ): Club[] {
   writeSessionEmail(sessionEmail);
   const updated = Store.update((db) => {
     const key = mine.account.application.adviserEmail;
-    const idx = db.clubs.findIndex((c) => c.account.application.adviserEmail === key);
+    const prevKey = previousEmail || key;
+    const idx = db.clubs.findIndex(
+      (c) =>
+        c.account.application.adviserEmail === prevKey ||
+        c.account.application.adviserEmail === key
+    );
     if (idx === -1) {
       db.clubs.push(mine);
       return;
@@ -140,4 +163,46 @@ export function saveClubRecord(
     db.clubs[idx] = clonedMine;
   }, onError);
   return updated.clubs;
+}
+
+
+export function saveAnnouncement(
+  ann: Announcement,
+  onError?: (msg: string) => void
+): Announcement[] {
+  const updated = Store.update((db) => {
+    const list = Array.isArray(db.announcements)
+      ? db.announcements.slice()
+      : getDefaultAnnouncements();
+    const idx = list.findIndex((x) => x.id === ann.id);
+    if (idx === -1) {
+      list.unshift(ann);
+    } else {
+      list[idx] = ann;
+    }
+    db.announcements = list;
+  }, onError);
+  return updated.announcements || [];
+}
+
+export function removeAnnouncement(
+  id: string,
+  onError?: (msg: string) => void
+): Announcement[] {
+  const updated = Store.update((db) => {
+    db.announcements = (db.announcements || []).filter((x) => x.id !== id);
+  }, onError);
+  return updated.announcements || [];
+}
+
+export function toggleAnnouncementPin(
+  id: string,
+  onError?: (msg: string) => void
+): Announcement[] {
+  const updated = Store.update((db) => {
+    db.announcements = (db.announcements || []).map((x) =>
+      x.id === id ? { ...x, pinned: !x.pinned } : x
+    );
+  }, onError);
+  return updated.announcements || [];
 }
