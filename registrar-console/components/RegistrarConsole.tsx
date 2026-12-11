@@ -302,11 +302,12 @@ function RegistrarConsoleInner() {
                 For registrar and student-affairs staff only.
               </p>
               <div className="field">
-                <label htmlFor="authUser">Username</label>
+                <label htmlFor="authUser">Email or Username</label>
                 <input
                   id="authUser"
                   type="text"
-                  autoComplete="username"
+                  autoComplete="email"
+                  placeholder="admin@jdjs.edu"
                   value={authUser}
                   onChange={(e) => setAuthUser(e.target.value)}
                 />
