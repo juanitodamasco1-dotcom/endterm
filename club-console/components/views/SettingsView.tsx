@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { LOGO_SRC, ROLES, YEAR_LEVELS } from "@/lib/constants";
+import { ROLES, YEAR_LEVELS } from "@/lib/constants";
 import { fmtDate, fullName, isEmail, normalizeEmail, todayStr, uid } from "@/lib/utils";
 import { useFastSearch } from "@/lib/search";
 import { Club, Member } from "@/types/club";
@@ -46,9 +46,6 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
   const [program, setProgram] = useState("");
   const [year, setYear] = useState(YEAR_LEVELS[0]);
   const [role, setRole] = useState(ROLES[ROLES.length - 1]);
-
-  const previewTitle = brandTitleInput.trim() || "Club Console";
-  const previewSub = brandSubInput.trim() || clubName;
 
   const handleSaveBrand = () => {
     onUpdateClub({
@@ -155,8 +152,6 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
     memberSearch
   );
 
-  const [runSaveBrand, savingBrand] = useAsyncAction(handleSaveBrand, 350);
-  const [runResetBrand, resettingBrand] = useAsyncAction(handleResetBrand, 350);
   const [runSaveMember, savingMember] = useAsyncAction(handleSaveMember, 400);
 
   return (
@@ -164,78 +159,9 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <p>Personalize your console and manage your club&apos;s members.</p>
+          <p>Manage your club&apos;s members.</p>
         </div>
         <div className="head-actions" />
-      </div>
-
-      <div className="card" style={{ marginBottom: "18px" }}>
-        <h3 className="card-title">Personalization</h3>
-        <p className="card-sub">
-          Change the names shown at the top of the sidebar. Leave a field blank to use
-          the default. Names can only be changed here in Settings.
-        </p>
-        <div className="field-row">
-          <div className="field">
-            <label htmlFor="brandTitle">Top name</label>
-            <input
-              id="brandTitle"
-              maxLength={40}
-              placeholder="Club Console"
-              value={brandTitleInput}
-              onChange={(e) => setBrandTitleInput(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="brandSub">Bottom name</label>
-            <input
-              id="brandSub"
-              maxLength={60}
-              placeholder={clubName}
-              value={brandSubInput}
-              onChange={(e) => setBrandSubInput(e.target.value)}
-            />
-          </div>
-        </div>
-        <div
-          className="brand"
-          style={{
-            background: "var(--paper)",
-            border: "1px solid var(--line)",
-            borderRadius: "10px",
-            padding: "10px 14px",
-            marginBottom: "12px",
-            display: "inline-flex",
-          }}
-          aria-label="Sidebar preview"
-        >
-          <div className="brand-mark">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={LOGO_SRC} alt="Logo" />
-          </div>
-          <div className="brand-text">
-            <div className="name">{previewTitle}</div>
-            <div className="sub">{previewSub}</div>
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: "8px" }}>
-          <LoadingButton
-            className="btn primary"
-            onClick={() => runSaveBrand()}
-            loading={savingBrand}
-            loadingText="Saving…"
-          >
-            Save names
-          </LoadingButton>
-          <LoadingButton
-            className="btn ghost"
-            onClick={() => runResetBrand()}
-            loading={resettingBrand}
-            loadingText="Resetting…"
-          >
-            Reset to default
-          </LoadingButton>
-        </div>
       </div>
 
       <div

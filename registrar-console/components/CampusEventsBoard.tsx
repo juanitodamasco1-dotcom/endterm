@@ -21,6 +21,7 @@ import {
 import { Announcement, Club, ClubEvent, Collaborator } from "@/types/club";
 import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
 import { Modal } from "@/components/Modal";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { useToast } from "@/components/ToastProvider";
 
 export type ViewerRole = "club" | "admin" | "guest";
@@ -619,10 +620,19 @@ export function CampusEventsBoard({
 
   const [runSaveAnn, savingAnn] = useAsyncAction(handleSaveAnnouncement, 400);
 
+  const [pendingDeleteAnn, setPendingDeleteAnn] = useState<Announcement | null>(
+    null
+  );
+
   const handleDeleteAnn = (ann: Announcement) => {
-    if (!confirm("Delete this announcement?")) return;
-    const next = removeAnnouncement(ann.id, (m) => toast(m, true));
+    setPendingDeleteAnn(ann);
+  };
+
+  const confirmDeleteAnn = () => {
+    if (!pendingDeleteAnn) return;
+    const next = removeAnnouncement(pendingDeleteAnn.id, (m) => toast(m, true));
     onAnnouncementsChange(next);
+    setPendingDeleteAnn(null);
     toast("Announcement deleted.");
   };
 
@@ -1554,6 +1564,19 @@ export function CampusEventsBoard({
           </div>
         </div>
       )}
+      <ConfirmModal
+        open={Boolean(pendingDeleteAnn)}
+        title="Delete announcement?"
+        message={
+          pendingDeleteAnn
+            ? `Permanently delete "${pendingDeleteAnn.title}" from the campus board? This action cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete announcement"
+        danger
+        onConfirm={confirmDeleteAnn}
+        onCancel={() => setPendingDeleteAnn(null)}
+      />
     </>
   );
 

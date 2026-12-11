@@ -14,6 +14,7 @@ interface PersonFieldsProps {
   prefix: string;
   label?: string;
   required?: boolean;
+  emailReadOnly?: boolean;
   value: PersonValue;
   onChange: (next: PersonValue) => void;
 }
@@ -22,6 +23,7 @@ export function PersonFields({
   prefix,
   label,
   required = false,
+  emailReadOnly = false,
   value,
   onChange,
 }: PersonFieldsProps) {
@@ -71,14 +73,21 @@ export function PersonFields({
       <div className="field-row">
         <div className="field">
           <label htmlFor={`${prefix}Ext`}>
-            {label ? `${label} ext. (Jr., III)` : "Ext. (Jr., III)"}
+            {label ? `${label} ext.` : "Ext."}
           </label>
-          <input
+          <select
             id={`${prefix}Ext`}
-            type="text"
             value={value.extName}
             onChange={(e) => update("extName", e.target.value)}
-          />
+          >
+            <option value="">None</option>
+            <option value="Jr.">Jr.</option>
+            <option value="Sr.">Sr.</option>
+            <option value="II">II</option>
+            <option value="III">III</option>
+            <option value="IV">IV</option>
+            <option value="V">V</option>
+          </select>
         </div>
         <div className="field">
           <label htmlFor={`${prefix}Email`}>
@@ -89,7 +98,11 @@ export function PersonFields({
             id={`${prefix}Email`}
             type="email"
             value={value.email}
-            onChange={(e) => update("email", e.target.value)}
+            readOnly={emailReadOnly}
+            disabled={emailReadOnly}
+            onChange={(e) => {
+              if (!emailReadOnly) update("email", e.target.value);
+            }}
           />
         </div>
       </div>

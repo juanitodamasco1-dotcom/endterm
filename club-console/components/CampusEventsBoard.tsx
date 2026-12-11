@@ -21,6 +21,7 @@ import {
 import { Announcement, Club, ClubEvent, Collaborator } from "@/types/club";
 import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
 import { Modal } from "@/components/Modal";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { useToast } from "@/components/ToastProvider";
 
 export type ViewerRole = "club" | "admin" | "guest";
@@ -213,6 +214,7 @@ export interface CampusEventsBoardProps {
   standalone?: boolean;
   backHref?: string;
   backLabel?: string;
+  onBackClick?: () => void;
   onAnnouncementsChange: (next: Announcement[]) => void;
   onOpenNewEvent?: () => void;
   onEditOwnEvent?: (eventId: string) => void;
@@ -229,6 +231,7 @@ export function CampusEventsBoard({
   standalone = false,
   backHref = "/",
   backLabel = "Back to Console",
+  onBackClick,
   onAnnouncementsChange,
   onOpenNewEvent,
   onEditOwnEvent,
@@ -619,10 +622,19 @@ export function CampusEventsBoard({
 
   const [runSaveAnn, savingAnn] = useAsyncAction(handleSaveAnnouncement, 400);
 
+  const [pendingDeleteAnn, setPendingDeleteAnn] = useState<Announcement | null>(
+    null
+  );
+
   const handleDeleteAnn = (ann: Announcement) => {
-    if (!confirm("Delete this announcement?")) return;
-    const next = removeAnnouncement(ann.id, (m) => toast(m, true));
+    setPendingDeleteAnn(ann);
+  };
+
+  const confirmDeleteAnn = () => {
+    if (!pendingDeleteAnn) return;
+    const next = removeAnnouncement(pendingDeleteAnn.id, (m) => toast(m, true));
     onAnnouncementsChange(next);
+    setPendingDeleteAnn(null);
     toast("Announcement deleted.");
   };
 
@@ -703,9 +715,19 @@ export function CampusEventsBoard({
                   + New event
                 </button>
               )}
-              <Link href={backHref} className="btn ghost small">
-                &larr; {backLabel}
-              </Link>
+              {onBackClick ? (
+                <button
+                  type="button"
+                  className="btn primary small"
+                  onClick={onBackClick}
+                >
+                  {backLabel}
+                </button>
+              ) : (
+                <Link href={backHref} className="btn ghost small">
+                  &larr; {backLabel}
+                </Link>
+              )}
             </div>
           </div>
         </header>
@@ -1554,6 +1576,19 @@ export function CampusEventsBoard({
           </div>
         </div>
       )}
+      <ConfirmModal
+        open={Boolean(pendingDeleteAnn)}
+        title="Delete announcement?"
+        message={
+          pendingDeleteAnn
+            ? `Permanently delete "${pendingDeleteAnn.title}" from the campus board? This action cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete announcement"
+        danger
+        onConfirm={confirmDeleteAnn}
+        onCancel={() => setPendingDeleteAnn(null)}
+      />
     </>
   );
 

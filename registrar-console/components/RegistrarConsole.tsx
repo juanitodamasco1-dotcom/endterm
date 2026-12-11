@@ -23,6 +23,7 @@ import {
   RegistrarState,
 } from "@/types/registrar";
 import { ToastProvider, useToast } from "@/components/ToastProvider";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import {
   ConsoleSkeleton,
   LoadingButton,
@@ -117,7 +118,14 @@ function RegistrarConsoleInner() {
     }
   };
 
+  const [confirmLogout, setConfirmLogout] = useState(false);
+
   const handleLogout = () => {
+    setConfirmLogout(true);
+  };
+
+  const performLogout = () => {
+    setConfirmLogout(false);
     const next: RegistrarState = {
       ...state,
       auth: { ...state.auth, loggedIn: false },
@@ -302,11 +310,12 @@ function RegistrarConsoleInner() {
                 For registrar and student-affairs staff only.
               </p>
               <div className="field">
-                <label htmlFor="authUser">Username</label>
+                <label htmlFor="authUser">Email or Username</label>
                 <input
                   id="authUser"
                   type="text"
-                  autoComplete="username"
+                  autoComplete="email"
+                  placeholder="admin@jdjs.edu"
                   value={authUser}
                   onChange={(e) => setAuthUser(e.target.value)}
                 />
@@ -448,6 +457,15 @@ function RegistrarConsoleInner() {
         )}
         </div>
       </main>
+      <ConfirmModal
+        open={confirmLogout}
+        title="Log out of Registrar Console?"
+        message="You will be signed out and returned to the staff sign-in screen."
+        confirmLabel="Log out"
+        cancelLabel="Stay signed in"
+        onConfirm={performLogout}
+        onCancel={() => setConfirmLogout(false)}
+      />
     </div>
   );
 }

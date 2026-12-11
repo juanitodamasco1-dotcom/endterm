@@ -174,12 +174,25 @@ export function RegistrarCalendarView({
               >
                 <div className="cal-daynum">{d}</div>
                 {shown.map((e, i) => (
-                  <div
-                    key={`${e.id}-${i}`}
-                    className="cal-chip"
-                    title={`${e.name} · ${e.clubName}`}
-                  >
-                    {e.name}
+                  <div key={`${e.id}-${i}`} className="cal-chip-wrap">
+                    <div className="cal-chip">{e.name}</div>
+                    <div className="cal-tooltip" role="tooltip">
+                      <div className="cal-tooltip-head">
+                        <span className="cal-tooltip-cat">
+                          {e.category || "Campus Event"}
+                        </span>
+                        <span className="cal-tooltip-status">Scheduled</span>
+                      </div>
+                      <div className="cal-tooltip-club">{e.clubName}</div>
+                      <div className="cal-tooltip-title">{e.name}</div>
+                      <div className="cal-tooltip-pills">
+                        {e.date && (
+                          <span className="cal-tooltip-pill">
+                            📅 {fmtDate(e.date)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 ))}
                 {more > 0 && <div className="cal-more">+{more} more</div>}

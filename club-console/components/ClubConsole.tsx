@@ -11,8 +11,10 @@ import {
 } from "@/lib/store";
 import { Announcement, Club, RouteId } from "@/types/club";
 import { ToastProvider, useToast } from "@/components/ToastProvider";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { ConsoleSkeleton, ScreenLoader, useMinDelay } from "@/components/Loading";
 import { LandingView } from "@/components/views/LandingView";
+import { CampusEventsBoard } from "@/components/CampusEventsBoard";
 import { PendingShellView } from "@/components/views/PendingShellView";
 import { OverviewView } from "@/components/views/OverviewView";
 import { SettingsView } from "@/components/views/SettingsView";
@@ -55,6 +57,8 @@ function ClubConsoleInner() {
   const [sessionEmail, setSessionEmail] = useState<string | null>(() =>
     readSessionEmail()
   );
+  const [showAuth, setShowAuth] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [route, setRoute] = useState<RouteId>("overview");
 
   useEffect(() => {
@@ -83,6 +87,11 @@ function ClubConsoleInner() {
   );
 
   const handleLogout = useCallback(() => {
+    setConfirmLogout(true);
+  }, []);
+
+  const performLogout = useCallback(() => {
+    setConfirmLogout(false);
     writeSessionEmail(null);
     setSessionEmail(null);
     setRoute("overview");
@@ -112,12 +121,33 @@ function ClubConsoleInner() {
   }
 
   if (!sessionEmail) {
+    if (!showAuth) {
+      return (
+        <div className="view-enter" style={{ minHeight: "100vh" }}>
+          <CampusEventsBoard
+            clubs={clubs}
+            announcements={announcements}
+            viewerRole="guest"
+            standalone
+            backLabel="Club Sign In"
+            onBackClick={() => setShowAuth(true)}
+            onAnnouncementsChange={setAnnouncements}
+          />
+        </div>
+      );
+    }
     return (
       <div id="app">
         <LandingView
           clubs={clubs}
-          onSignIn={handleSignIn}
-          onRegister={handleRegister}
+          onSignIn={(email) => {
+            setShowAuth(false);
+            handleSignIn(email);
+          }}
+          onRegister={(newClub, email) => {
+            setShowAuth(false);
+            handleRegister(newClub, email);
+          }}
         />
       </div>
     );
@@ -146,6 +176,15 @@ function ClubConsoleInner() {
           clubs={clubs}
           onLogout={handleLogout}
           onResubmit={(updated, newEmail) => handleUpdateClub(updated, newEmail)}
+        />
+        <ConfirmModal
+          open={confirmLogout}
+          title="Log out of Club Console?"
+          message="You will be returned to the public campus bulletin board. Any unsaved changes in open forms will be lost."
+          confirmLabel="Log out"
+          cancelLabel="Stay signed in"
+          onConfirm={performLogout}
+          onCancel={() => setConfirmLogout(false)}
         />
       </div>
     );
@@ -250,6 +289,15 @@ function ClubConsoleInner() {
         )}
         </div>
       </main>
+      <ConfirmModal
+        open={confirmLogout}
+        title="Log out of Club Console?"
+        message="You will be returned to the public campus bulletin board. Any unsaved changes in open forms will be lost."
+        confirmLabel="Log out"
+        cancelLabel="Stay signed in"
+        onConfirm={performLogout}
+        onCancel={() => setConfirmLogout(false)}
+      />
     </div>
   );
 }
