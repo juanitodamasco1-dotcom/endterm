@@ -81,6 +81,7 @@ export function ClubDetailFields({
       <PersonFields
         prefix="cdAdviser"
         required
+        emailReadOnly
         value={value.adviser}
         onChange={(adviser) => onChange({ ...value, adviser })}
       />

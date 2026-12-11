@@ -427,6 +427,52 @@ export function EventsView({
       {/* Event Create / Edit Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)}>
         <h2>{editingId ? "Edit event" : "New event"}</h2>
+        <div
+          style={{
+            background: "rgba(15, 23, 42, 0.55)",
+            border: "1px solid var(--line)",
+            borderRadius: "10px",
+            padding: "10px 12px",
+            marginBottom: "14px",
+            fontSize: "12.5px",
+          }}
+        >
+          <div style={{ fontWeight: 700, marginBottom: "6px", color: "#fbbf24" }}>
+            Event Checklist
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 12px", marginBottom: "8px" }}>
+            <span style={{ color: eName.trim() ? "#4ade80" : "#f8fafc" }}>
+              {eName.trim() ? "✓" : "○"} <b>Event name</b> (Required)
+            </span>
+            <span style={{ color: eDate ? "#4ade80" : "#f8fafc" }}>
+              {eDate ? "✓" : "○"} <b>Date</b> (Required)
+            </span>
+          </div>
+          <div style={{ color: "var(--muted)", fontSize: "11.5px", lineHeight: 1.5, display: "flex", flexWrap: "wrap", gap: "6px 10px" }}>
+            <span style={{ fontWeight: 700, color: "#cbd5e1" }}>Optional:</span>
+            <span style={{ color: eCategory ? "#4ade80" : "var(--muted)" }}>
+              {eCategory ? "✓" : "○"} Category
+            </span>
+            <span style={{ color: eDesc.trim() ? "#4ade80" : "var(--muted)" }}>
+              {eDesc.trim() ? "✓" : "○"} Description
+            </span>
+            <span style={{ color: eStart || eEnd ? "#4ade80" : "var(--muted)" }}>
+              {eStart || eEnd ? "✓" : "○"} Start &amp; End time
+            </span>
+            <span style={{ color: eTarget.trim() ? "#4ade80" : "var(--muted)" }}>
+              {eTarget.trim() ? "✓" : "○"} Target participants
+            </span>
+            <span style={{ color: eVenue.trim() ? "#4ade80" : "var(--muted)" }}>
+              {eVenue.trim() ? "✓" : "○"} Venue
+            </span>
+            <span style={{ color: eCollabs.length > 0 ? "#4ade80" : "var(--muted)" }}>
+              {eCollabs.length > 0 ? "✓" : "○"} Collaborating clubs
+            </span>
+            <span style={{ color: ePhotos.length > 0 ? "#4ade80" : "var(--muted)" }}>
+              {ePhotos.length > 0 ? "✓" : "○"} Photos
+            </span>
+          </div>
+        </div>
         <div className="field">
           <label htmlFor="eName">Event name *</label>
           <input

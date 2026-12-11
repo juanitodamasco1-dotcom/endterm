@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { fmtDate, todayStr } from "@/lib/utils";
+import { eventStatusAuto, fmtDate, todayStr } from "@/lib/utils";
 import { Club, ClubEvent } from "@/types/club";
 
 interface CalendarViewProps {
@@ -168,11 +168,69 @@ export function CalendarView({ club, allClubs }: CalendarViewProps) {
                 }
               >
                 <div className="cal-daynum">{d}</div>
-                {shown.map((e, i) => (
-                  <div key={`${e.id}-${i}`} className="cal-chip" title={e.name}>
-                    {e.name}
-                  </div>
-                ))}
+                {shown.map((e, i) => {
+                  const collabNames = (e.collaborators || [])
+                    .map((c) => c.clubName)
+                    .filter(Boolean);
+                  const timeLabel =
+                    e.startTime && e.endTime
+                      ? `${e.startTime} – ${e.endTime}`
+                      : e.startTime || "";
+                  return (
+                    <div key={`${e.id}-${i}`} className="cal-chip-wrap">
+                      <div className="cal-chip">{e.name}</div>
+                      <div className="cal-tooltip" role="tooltip">
+                        <div className="cal-tooltip-head">
+                          <span className="cal-tooltip-cat">
+                            {e.category || "Campus Event"}
+                          </span>
+                          <span className="cal-tooltip-status">
+                            {eventStatusAuto(e)}
+                          </span>
+                        </div>
+                        <div className="cal-tooltip-club">
+                          {club.account.application.clubName}
+                          {collabNames.length > 0 && (
+                            <span className="cal-tooltip-collab">
+                              {" "}
+                              · with {collabNames.join(", ")}
+                            </span>
+                          )}
+                        </div>
+                        <div className="cal-tooltip-title">{e.name}</div>
+                        {e.description && (
+                          <div className="cal-tooltip-desc">
+                            {e.description.length > 110
+                              ? `${e.description.slice(0, 110)}…`
+                              : e.description}
+                          </div>
+                        )}
+                        <div className="cal-tooltip-pills">
+                          {e.date && (
+                            <span className="cal-tooltip-pill">
+                              📅 {fmtDate(e.date)}
+                            </span>
+                          )}
+                          {timeLabel && (
+                            <span className="cal-tooltip-pill">
+                              🕒 {timeLabel}
+                            </span>
+                          )}
+                          {e.venue && (
+                            <span className="cal-tooltip-pill">
+                              📍 {e.venue}
+                            </span>
+                          )}
+                          {e.targetParticipants ? (
+                            <span className="cal-tooltip-pill">
+                              👥 {e.targetParticipants} target
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
                 {more > 0 && <div className="cal-more">+{more} more</div>}
               </div>
             );

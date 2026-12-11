@@ -858,3 +858,188 @@ button.btn.primary:hover:not(:disabled),
 }
 .cal-cell.today .cal-daynum{color:#B88422 !important;}
 .cal-cell.selected{outline:2px solid #E5AD44 !important;}
+
+/* Styled calendar hover tooltip */
+.cal-cell { overflow: visible !important; }
+.cal-chip-wrap { position: relative; }
+.cal-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%) translateY(4px);
+  width: 240px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.98);
+  border: 1px solid rgba(229, 173, 68, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  color: #f8fafc;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+  z-index: 60;
+}
+.cal-chip-wrap:hover .cal-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+.cal-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+.cal-tooltip-cat {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #fbbf24;
+}
+.cal-tooltip-time {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+.cal-tooltip-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-bottom: 4px;
+  color: #ffffff;
+}
+.cal-tooltip-meta {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
+/* Rich calendar popup card + modal blur excluding sidebar */
+.cal-tooltip {
+  width: 290px !important;
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+}
+.cal-tooltip-status {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(234, 179, 8, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(234, 179, 8, 0.35);
+}
+.cal-tooltip-club {
+  font-size: 11px;
+  color: #e2e8f0;
+  margin-bottom: 4px;
+}
+.cal-tooltip-collab {
+  color: #94a3b8;
+}
+.cal-tooltip-desc {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #cbd5e1;
+  margin-bottom: 8px;
+}
+.cal-tooltip-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cal-tooltip-pill {
+  font-size: 10.5px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #e2e8f0;
+}
+
+.modal-backdrop {
+  inset: 0 !important;
+  z-index: 100;
+}
+
+/* Polished calendar layout & chips */
+.cal-grid {
+  gap: 8px !important;
+  overflow: visible !important;
+}
+.cal-head {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8 !important;
+  padding: 6px 4px !important;
+}
+.cal-cell {
+  border-radius: 12px !important;
+  min-height: 102px !important;
+  padding: 8px !important;
+  background: rgba(15, 23, 42, 0.72) !important;
+  border: 1px solid rgba(148, 163, 184, 0.16) !important;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+.cal-cell:not(.out):hover {
+  border-color: rgba(229, 173, 68, 0.55) !important;
+  background: rgba(15, 23, 42, 0.9) !important;
+}
+.cal-cell.today {
+  border-color: rgba(229, 173, 68, 0.65) !important;
+  box-shadow: inset 0 0 0 1px rgba(229, 173, 68, 0.2);
+}
+.cal-cell.today .cal-daynum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(229, 173, 68, 0.2);
+  color: #fbbf24 !important;
+}
+.cal-chip {
+  border-left: 3px solid #e5ad44 !important;
+  background: rgba(30, 41, 59, 0.9) !important;
+  color: #f8fafc !important;
+  padding: 4px 7px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  margin-top: 4px;
+  cursor: pointer;
+}
+.cal-chip:hover {
+  background: rgba(51, 65, 85, 0.95) !important;
+}
+
+/* Executive JDJS polish: gold-accented hero, crisp KPI cards, refined calendar */
+.eb-hero-banner,
+.hero-card {
+  border-left: 4px solid #e5ad44 !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+.kpi-card,
+.stat-card {
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.kpi-card:hover,
+.stat-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(229, 173, 68, 0.45) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+}
+.cal-cell.out {
+  opacity: 0.35 !important;
+  background: rgba(15, 23, 42, 0.35) !important;
+}
+.cal-cell.today {
+  border: 2px solid #e5ad44 !important;
+}
