@@ -1,17 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { eventStatusAuto, reviewOf } from "@/lib/utils";
+import { reviewOf } from "@/lib/utils";
 import { Club } from "@/types/club";
 import {
   BarChart,
   ChartDatum,
-  GroupedBarChart,
-  MultiLineChart,
-  REPORT_PALETTE,
-  ReportPanel,
-  ReportStatCard,
-  SeriesItem,
+  ExecDonutBreakdown,
+  ExecKpiCard,
+  ExecutiveBanner,
 } from "@/components/Charts";
 
 const SHORT_MONTHS = [
@@ -29,337 +26,222 @@ const SHORT_MONTHS = [
   "Dec",
 ];
 
-function fmtYm(ym: string): string {
+function fmtMonthShort(ym: string): string {
+  const m = parseInt(ym.split("-")[1] || "", 10) - 1;
+  return SHORT_MONTHS[m] || ym;
+}
+
+function fmtYmFull(ym: string): string {
   const [y, m] = ym.split("-");
-  const mi = parseInt(m, 10) - 1;
-  if (!y || isNaN(mi) || mi < 0 || mi > 11) return ym;
-  return `${SHORT_MONTHS[mi]} ${y}`;
+  const mi = parseInt(m || "", 10) - 1;
+  return y && SHORT_MONTHS[mi] ? `${SHORT_MONTHS[mi]} ${y}` : ym;
 }
 
 export function ReportsView({ club }: { club: Club }) {
-  const [trendSpan, setTrendSpan] = useState<"6" | "12" | "all">("6");
-  const [trendMetric, setTrendMetric] = useState<"events" | "target">("events");
-  const [eventCatFilter, setEventCatFilter] = useState<string>("all");
-  const [memberRoleFilter, setMemberRoleFilter] = useState<string>("all");
-  const [rosterView, setRosterView] = useState<"year" | "role">("year");
-
-  // --- Top KPIs ---
-  const upcomingEvents = club.events.filter(
-    (e) => eventStatusAuto(e) === "upcoming"
-  ).length;
-  const approvedEvents = club.events.filter(
-    (e) => reviewOf(e).status === "approved"
-  ).length;
-  const avgTarget =
-    club.events.length > 0
-      ? (
-          club.events.reduce((a, e) => a + (e.targetParticipants || 0), 0) /
-          club.events.length
-        ).toFixed(1)
-      : "0.0";
-  const actionNeeded = club.events.filter((e) => {
-    const st = reviewOf(e).status;
-    return st === "declined" || st === "missing";
-  }).length;
-
-  // --- Unique filter options ---
-  const categories = useMemo(
-    () => Array.from(new Set(club.events.map((e) => e.category).filter(Boolean))),
-    [club.events]
-  );
-  const roles = useMemo(
-    () => Array.from(new Set(club.members.map((m) => m.role).filter(Boolean))),
-    [club.members]
+  const [period, setPeriod] = useState<"6" | "12" | "all">("6");
+  const [metric, setMetric] = useState<"events" | "attendance" | "members">(
+    "events"
   );
 
-  // --- Row 2: Multi-series spline trend by category across months ---
-  const { monthLabels, trendSeries } = useMemo(() => {
+  // Collect sorted YYYY-MM buckets across events & members
+  const { activeYms, periodEvents, periodMembers, rangeLabel } = useMemo(() => {
     const ymSet = new Set<string>();
     club.events.forEach((e) => {
       const ym = (e.date || "").slice(0, 7);
       if (ym.length === 7) ymSet.add(ym);
     });
-    let sortedYms = Array.from(ymSet).sort();
-    const targetLen = trendSpan === "12" ? 12 : 6;
-    if (sortedYms.length === 0) {
+    let yms = Array.from(ymSet).sort();
+    if (yms.length === 0) {
       const now = new Date();
-      sortedYms = Array.from({ length: targetLen }, (_, idx) => {
-        const d = new Date(now.getFullYear(), now.getMonth() - (targetLen - 1 - idx), 1);
+      yms = Array.from({ length: 6 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       });
-    } else if (trendSpan !== "all") {
-      const [lastY, lastM] = sortedYms[sortedYms.length - 1].split("-").map(Number);
-      sortedYms = Array.from({ length: targetLen }, (_, idx) => {
-        const d = new Date(lastY, lastM - 1 - (targetLen - 1 - idx), 1);
+    } else if (period !== "all") {
+      const len = period === "12" ? 12 : 6;
+      const [ly, lm] = yms[yms.length - 1].split("-").map(Number);
+      yms = Array.from({ length: len }, (_, i) => {
+        const d = new Date(ly, lm - 1 - (len - 1 - i), 1);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       });
     }
+    const ymLookup = new Set(yms);
+    const evs =
+      period === "all"
+        ? club.events
+        : club.events.filter((e) => ymLookup.has((e.date || "").slice(0, 7)));
 
-    const cats = categories.length > 0 ? categories.slice(0, 5) : ["Events"];
-    const seriesColors = ["#E84A7F", "#73C04D", "#8A5CF5", "#1890FF", "#F5A623"];
-    const built: SeriesItem[] = cats.map((cat, idx) => ({
-      name: cat,
-      color: seriesColors[idx % seriesColors.length],
-      values: sortedYms.map((ym) =>
-        club.events
-          .filter(
-            (e) =>
-              (e.date || "").slice(0, 7) === ym &&
-              (categories.length === 0 || e.category === cat)
-          )
-          .reduce(
-            (sum, e) =>
-              sum + (trendMetric === "target" ? e.targetParticipants || 0 : 1),
-            0
-          )
-      ),
-    }));
+    const label =
+      yms.length > 1
+        ? `${fmtYmFull(yms[0])} – ${fmtYmFull(yms[yms.length - 1])}`
+        : fmtYmFull(yms[0] || "");
 
     return {
-      monthLabels: sortedYms.map(fmtYm),
-      trendSeries: built,
+      activeYms: yms,
+      periodEvents: evs,
+      periodMembers: club.members,
+      rangeLabel: label,
     };
-  }, [club.events, categories, trendSpan, trendMetric]);
+  }, [club.events, club.members, period]);
 
-  // --- Row 3 Left: Target participants per event (coral bars) ---
-  const filteredEvents = useMemo(
-    () =>
-      club.events
-        .filter((e) => eventCatFilter === "all" || e.category === eventCatFilter)
-        .slice()
-        .sort((a, b) => a.date.localeCompare(b.date)),
-    [club.events, eventCatFilter]
-  );
-  const eventTargetData: ChartDatum[] = filteredEvents.map((e) => ({
-    label: e.name,
-    value: e.targetParticipants || 0,
-  }));
-  const totalFilteredTarget = eventTargetData.reduce((a, d) => a + d.value, 0);
+  // KPI metrics
+  const approvedCount = periodEvents.filter(
+    (e) => reviewOf(e).status === "approved"
+  ).length;
+  const approvedPct =
+    periodEvents.length > 0
+      ? Math.round((approvedCount / periodEvents.length) * 100)
+      : 0;
 
-  // --- Row 3 Right: Members by year level (vivid blue bars) ---
-  const filteredMembers = useMemo(
-    () =>
-      club.members.filter(
-        (m) => memberRoleFilter === "all" || m.role === memberRoleFilter
-      ),
-    [club.members, memberRoleFilter]
+  const totalAttendance = periodEvents.reduce(
+    (s, e) => s + (e.targetParticipants || 0),
+    0
   );
-  const yearData: ChartDatum[] = useMemo(() => {
-    const byYear: Record<string, number> = {};
-    filteredMembers.forEach((m) => {
-      const y = m.year || "Unspecified";
-      byYear[y] = (byYear[y] || 0) + 1;
+  const avgAttendance =
+    periodEvents.length > 0
+      ? Math.round(totalAttendance / periodEvents.length)
+      : 0;
+
+  const officerCount = periodMembers.filter(
+    (m) => m.role && m.role !== "Member"
+  ).length;
+  const needsAttention = periodEvents.filter((e) => {
+    const st = reviewOf(e).status;
+    return st === "pending" || st === "missing" || st === "declined";
+  }).length;
+
+  // Left chart: Monthly activity bars
+  const monthlyData: ChartDatum[] = useMemo(() => {
+    if (metric === "members") {
+      const byYear: Record<string, number> = {};
+      periodMembers.forEach((m) => {
+        const y = m.year || "Other";
+        byYear[y] = (byYear[y] || 0) + 1;
+      });
+      return Object.keys(byYear)
+        .sort()
+        .map((k) => ({ label: k, value: byYear[k] }));
+    }
+    return activeYms.map((ym) => {
+      const evs = periodEvents.filter((e) => (e.date || "").slice(0, 7) === ym);
+      return {
+        label: fmtMonthShort(ym),
+        value:
+          metric === "attendance"
+            ? evs.reduce((s, e) => s + (e.targetParticipants || 0), 0)
+            : evs.length,
+      };
     });
-    return Object.keys(byYear)
-      .sort()
-      .map((k) => ({ label: k, value: byYear[k] }));
-  }, [filteredMembers]);
+  }, [metric, activeYms, periodEvents, periodMembers]);
 
-  // --- Row 4: Clustered multi-series volume (Members by Program × Year/Role) ---
-  const { programLabels, programSeries } = useMemo(() => {
-    const progs = Array.from(
-      new Set(club.members.map((m) => m.program || "Unspecified"))
-    ).slice(0, 6);
-    const groupKeys = Array.from(
-      new Set(
-        club.members.map((m) =>
-          rosterView === "year" ? m.year || "Other" : m.role || "Member"
-        )
-      )
-    )
-      .sort()
-      .slice(0, 6);
+  const metricTotalNote =
+    metric === "events"
+      ? `${periodEvents.length} events in this period`
+      : metric === "attendance"
+      ? `${totalAttendance.toLocaleString()} target guests in this period`
+      : `${periodMembers.length} active members on roster`;
 
-    const series: SeriesItem[] = groupKeys.map((gk, idx) => ({
-      name: gk,
-      color: REPORT_PALETTE[idx % REPORT_PALETTE.length],
-      values: progs.map(
-        (p) =>
-          club.members.filter(
-            (m) =>
-              (m.program || "Unspecified") === p &&
-              (rosterView === "year"
-                ? (m.year || "Other") === gk
-                : (m.role || "Member") === gk)
-          ).length
-      ),
-    }));
-
-    return { programLabels: progs, programSeries: series };
-  }, [club.members, rosterView]);
+  // Right chart: Event status breakdown donut
+  const statusData: ChartDatum[] = useMemo(() => {
+    const approved = periodEvents.filter(
+      (e) => reviewOf(e).status === "approved"
+    ).length;
+    const inReview = periodEvents.filter((e) => {
+      const st = reviewOf(e).status;
+      return st === "pending" || st === "missing";
+    }).length;
+    const draftOrDeclined = periodEvents.length - approved - inReview;
+    return [
+      { label: "Approved", value: approved, color: "#1C6E58" },
+      { label: "In review", value: inReview, color: "#D4AF47" },
+      { label: "Draft / Returned", value: draftOrDeclined, color: "#7B8EA3" },
+    ];
+  }, [periodEvents]);
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Club Analytics</h1>
-          <p>
-            Live member and event insights for {club.account.application.clubName}.
+      <ExecutiveBanner
+        title="Club operations overview"
+        subtitle={`JDJS University · ${club.account.application.clubName} · ${rangeLabel}`}
+        period={period}
+        onPeriodChange={setPeriod}
+        onReset={() => setPeriod("6")}
+      />
+
+      <div className="exec-kpi-grid">
+        <ExecKpiCard
+          label="Club events"
+          value={periodEvents.length}
+          sub={`${approvedPct}% approved`}
+        />
+        <ExecKpiCard
+          label="Target attendance"
+          value={totalAttendance.toLocaleString()}
+          sub={`Avg ${avgAttendance} guests per event`}
+        />
+        <ExecKpiCard
+          label="Club members"
+          value={periodMembers.length}
+          sub={`${officerCount} officers · ${periodMembers.length - officerCount} members`}
+        />
+        <ExecKpiCard
+          label="Pending & revisions"
+          value={needsAttention}
+          sub={needsAttention === 0 ? "All caught up" : "Awaiting review or edits"}
+        />
+      </div>
+
+      <div className="exec-split">
+        <div className="card exec-panel">
+          <h3 className="exec-panel-title">Monthly activity</h3>
+          <p className="exec-panel-sub">
+            Compare events, target attendance, and roster mix by period.
           </p>
-        </div>
-        <div className="head-actions" />
-      </div>
 
-      {/* Row 1: 4 Clean KPI Cards */}
-      <div className="report-kpi-grid">
-        <ReportStatCard
-          label="Upcoming Events"
-          value={upcomingEvents}
-          icon="+"
-          tone="blue"
-        />
-        <ReportStatCard
-          label="Approved Events"
-          value={approvedEvents}
-          icon="✓"
-          tone="green"
-        />
-        <ReportStatCard
-          label="Average Target Attendance"
-          value={avgTarget}
-          unit="guests"
-          icon="◷"
-          tone="purple"
-        />
-        <ReportStatCard
-          label="Needs Revision"
-          value={actionNeeded}
-          tone="red"
-          muted={actionNeeded === 0}
-        />
-      </div>
-
-      {/* Row 2: Full-width Smooth Multi-Series Trend */}
-      <ReportPanel
-        title="Activity by Category"
-        controls={
-          <>
-            <select
-              className="report-select"
-              aria-label="Trend metric"
-              value={trendMetric}
-              onChange={(e) =>
-                setTrendMetric(e.target.value as "events" | "target")
-              }
-            >
-              <option value="events">Event Count</option>
-              <option value="target">Target Guests</option>
-            </select>
-            <select
-              className="report-select"
-              aria-label="Time span"
-              value={trendSpan}
-              onChange={(e) =>
-                setTrendSpan(e.target.value as "6" | "12" | "all")
-              }
-            >
-              <option value="6">Last 6 Months</option>
-              <option value="12">Last 12 Months</option>
-              <option value="all">All Time</option>
-            </select>
-          </>
-        }
-      >
-        <MultiLineChart
-          labels={monthLabels}
-          series={trendSeries}
-          unit={trendMetric === "target" ? "Guests" : "Events"}
-        />
-      </ReportPanel>
-
-      {/* Row 3: Two Side-by-Side Single-Color Bar Charts */}
-      <div className="report-split">
-        <ReportPanel
-          title="Target Attendance"
-          subtitle={`${totalFilteredTarget} Guests`}
-          controls={
-            <select
-              className="report-select"
-              aria-label="Filter category"
-              value={eventCatFilter}
-              onChange={(e) => setEventCatFilter(e.target.value)}
-            >
-              <option value="all">All Categories</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          }
-        >
-          {eventTargetData.length > 0 ? (
-            <BarChart
-              data={eventTargetData}
-              barColor="#E5484D"
-              unit="Guests"
-            />
-          ) : (
-            <div className="empty">
-              <div className="big">No events match</div>
-              <div>Create an event to track target attendance.</div>
-            </div>
-          )}
-        </ReportPanel>
-
-        <ReportPanel
-          title="Roster by Year"
-          subtitle={`${filteredMembers.length} Members`}
-          controls={
-            <select
-              className="report-select"
-              aria-label="Filter role"
-              value={memberRoleFilter}
-              onChange={(e) => setMemberRoleFilter(e.target.value)}
-            >
-              <option value="all">All Roles</option>
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          }
-        >
-          {yearData.length > 0 ? (
-            <BarChart data={yearData} barColor="#1890FF" unit="Members" />
-          ) : (
-            <div className="empty">
-              <div className="big">No members yet</div>
-              <div>Add members under Settings to populate this chart.</div>
-            </div>
-          )}
-        </ReportPanel>
-      </div>
-
-      {/* Row 4: Full-Width Clustered Volume Breakdown */}
-      <ReportPanel
-        title="Membership Volume by Program"
-        controls={
-          <select
-            className="report-select"
-            aria-label="Breakdown dimension"
-            value={rosterView}
-            onChange={(e) => setRosterView(e.target.value as "year" | "role")}
-          >
-            <option value="year">By Year Level</option>
-            <option value="role">By Club Role</option>
-          </select>
-        }
-      >
-        {programLabels.length > 0 ? (
-          <GroupedBarChart
-            labels={programLabels}
-            series={programSeries}
-            unit="Members"
-          />
-        ) : (
-          <div className="empty">
-            <div className="big">No roster data yet</div>
-            <div>Add club members to see program breakdown.</div>
+          <div className="exec-tabs" role="tablist">
+            {(
+              [
+                ["events", "Events"],
+                ["attendance", "Attendance"],
+                ["members", "Roster"],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={metric === k}
+                className={`exec-tab${metric === k ? " active" : ""}`}
+                onClick={() => setMetric(k)}
+              >
+                {lbl}
+              </button>
+            ))}
           </div>
-        )}
-      </ReportPanel>
+
+          <div className="exec-period-note">{metricTotalNote}</div>
+
+          <BarChart
+            data={monthlyData}
+            barColor="#26476E"
+            unit={
+              metric === "attendance"
+                ? "guests"
+                : metric === "members"
+                ? "members"
+                : "events"
+            }
+          />
+        </div>
+
+        <div className="card exec-panel">
+          <h3 className="exec-panel-title">Event status</h3>
+          <p className="exec-panel-sub">
+            Breakdown of club events in the selected period
+          </p>
+          <ExecDonutBreakdown data={statusData} centerLabel="Approved" />
+        </div>
+      </div>
     </>
   );
 }

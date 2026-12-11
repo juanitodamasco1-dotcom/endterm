@@ -707,3 +707,154 @@
 .search-field input:placeholder-shown{padding-right:12px;}
 .eb-search-slot{flex:1 1 260px; min-width:240px;}
 .eb-collab-picker{min-height:92px; max-height:156px;}
+/* ================= Password Toggle & Anti-Overlap ================= */
+.pw-input-wrap{position:relative; display:flex; align-items:center; width:100%;}
+.pw-input-wrap input{padding-right:40px; width:100%;}
+.pw-toggle{
+  position:absolute; right:8px; top:50%; transform:translateY(-50%);
+  width:28px; height:28px; border:none; background:transparent;
+  color:var(--ink-soft); cursor:pointer; display:inline-flex;
+  align-items:center; justify-content:center; border-radius:6px; padding:0;
+}
+.pw-toggle:hover{color:var(--ink); background:var(--paper);}
+
+/* Prevent text / letter overlap across headings, chips, and cards */
+h1,h2,h3,.eb-post-title,.cal-hover-title,.cal-agenda-title{
+  line-height:1.28; overflow-wrap:break-word;
+}
+.cal-chip{gap:4px; overflow:hidden;}
+.cal-chip-time{flex-shrink:0; white-space:nowrap;}
+.cal-chip-text{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+/* ================= Executive Reports UI & Crisp Light-Card Theme ================= */
+:root,
+:root[data-theme="light"],
+:root[data-theme="dark"]{
+  --ink:#141E2E; --ink-soft:#5E6B7E; --paper:#F2F5F9; --card:#FFFFFF; --line:#E1E6EE;
+  --accent:#E5AD44; --accent-ink:#111B2B; --accent2:#B88422;
+  --good:#1C6E58; --good-bg:#E1F5EC; --warn:#B4690E; --warn-bg:#FEF3C7; --bad:#B92B27; --bad-bg:#FEE2E2;
+  --shadow:0 2px 10px rgba(17,27,43,.06);
+  color-scheme: light;
+}
+body::after{
+  background:linear-gradient(180deg, rgba(17,27,43,.28) 0%, rgba(17,27,43,.45) 100%) !important;
+}
+.sidebar,.eb-topbar{
+  background:#111B2B !important; border-color:#202E44 !important; color:#F8FAFC !important;
+}
+.sidebar .brand{border-bottom-color:#202E44 !important;}
+.sidebar .brand-text .name,.eb-brand-title{color:#FFFFFF !important;}
+.sidebar .brand-text .sub,.eb-brand-sub{color:#E5AD44 !important; font-weight:600;}
+.sidebar .nav-item{color:#CBD5E1 !important;}
+.sidebar .nav-item:hover{background:rgba(255,255,255,.07) !important; color:#FFFFFF !important;}
+.sidebar .nav-item.active{background:#E5AD44 !important; color:#111B2B !important; font-weight:700;}
+
+/* Executive Banner */
+.exec-banner{
+  background:#111B2B; color:#FFFFFF; border-radius:12px; padding:22px 26px;
+  margin-bottom:18px; display:flex; align-items:center; justify-content:space-between;
+  gap:16px; flex-wrap:wrap; box-shadow:0 8px 24px rgba(17,27,43,.16);
+}
+.exec-banner-title{
+  font-family:var(--font-display); font-size:24px; font-weight:600;
+  margin:0 0 4px; color:#FFFFFF; line-height:1.2;
+}
+.exec-banner-sub{margin:0; font-size:13px; color:#A8B6CA;}
+.exec-banner-controls{display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap;}
+.exec-period-field{display:flex; flex-direction:column; gap:4px; margin:0;}
+.exec-period-field span{font-size:11px; font-weight:600; color:#A8B6CA;}
+.exec-period-field select{
+  width:auto; min-width:155px; height:36px; padding:6px 12px;
+  background:#FFFFFF; color:#141E2E; border:1px solid #CBD5E1; border-radius:7px;
+  font-size:13px; font-weight:500;
+}
+.exec-reset-btn{
+  height:36px; padding:0 14px; border-radius:7px; border:1px solid #334663;
+  background:#1D2B42; color:#E2E8F0; font-family:inherit; font-size:12.5px; font-weight:600;
+  cursor:pointer; transition:background .15s ease;
+}
+.exec-reset-btn:hover{background:#283A57; color:#FFFFFF;}
+
+/* 4 Executive KPI Cards */
+.exec-kpi-grid{
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:18px;
+}
+@media (max-width:900px){ .exec-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media (max-width:480px){ .exec-kpi-grid{grid-template-columns:1fr;} }
+.exec-kpi{
+  background:var(--card); border:1px solid var(--line); border-radius:10px;
+  padding:16px 18px; box-shadow:var(--shadow);
+}
+.exec-kpi-label{font-size:12px; font-weight:500; color:var(--ink-soft); margin-bottom:6px;}
+.exec-kpi-val{
+  font-family:var(--font-body); font-size:26px; font-weight:700; color:var(--ink);
+  line-height:1.15; letter-spacing:-.02em;
+}
+.exec-kpi-sub{font-size:11.5px; color:var(--ink-soft); margin-top:6px;}
+
+/* 2-Column Reports Split (Monthly Activity + Breakdown) */
+.exec-split{
+  display:grid; grid-template-columns:1.45fr 1fr; gap:16px; align-items:stretch;
+}
+@media (max-width:900px){ .exec-split{grid-template-columns:1fr;} }
+.exec-panel{border-radius:10px; padding:20px 22px; display:flex; flex-direction:column;}
+.exec-panel-title{font-family:var(--font-body); font-size:15.5px; font-weight:700; margin:0 0 3px; color:var(--ink);}
+.exec-panel-sub{font-size:12.5px; color:var(--ink-soft); margin:0 0 14px;}
+.exec-tabs{
+  display:inline-flex; background:var(--paper); border:1px solid var(--line);
+  border-radius:8px; padding:3px; gap:3px; margin-bottom:14px; align-self:flex-start;
+}
+.exec-tab{
+  border:none; background:transparent; color:var(--ink-soft); font-family:inherit;
+  font-size:12.5px; font-weight:600; padding:6px 12px; border-radius:6px; cursor:pointer;
+}
+.exec-tab.active{background:#FFFFFF; color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.08);}
+.exec-period-note{font-size:12px; color:var(--ink-soft); margin-bottom:8px;}
+
+.exec-donut-wrap{display:flex; flex-direction:column; flex:1; justify-content:space-between;}
+.exec-breakdown{display:grid; gap:4px; margin-top:6px;}
+.exec-breakdown-row{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:8px 10px; border-radius:7px; font-size:13px; cursor:pointer;
+  transition:background .12s ease;
+}
+.exec-breakdown-row:hover,.exec-breakdown-row.is-hover{background:var(--paper);}
+.exec-breakdown-left{display:flex; align-items:center; gap:9px; color:var(--ink); font-weight:500;}
+.exec-breakdown-dot{width:9px; height:9px; border-radius:50%; flex:0 0 auto;}
+.exec-breakdown-right{display:flex; align-items:center; gap:14px; font-variant-numeric:tabular-nums;}
+.exec-breakdown-right b{color:var(--ink);}
+.exec-breakdown-pct{color:var(--ink-soft); min-width:34px; text-align:right; font-size:12.5px;}
+
+/* ================= School Campus Hero Background ================= */
+body{background:transparent !important;}
+body::before{
+  content:""; position:fixed; inset:0; z-index:-2; pointer-events:none;
+  background-image:url("/assets/hero.jpg");
+  background-size:cover; background-position:center; background-repeat:no-repeat;
+}
+body::after{
+  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:linear-gradient(180deg, rgba(17,27,43,.26) 0%, rgba(17,27,43,.46) 100%) !important;
+}
+.page-head h1{color:#FFFFFF; text-shadow:0 2px 10px rgba(0,0,0,.55);}
+.page-head p{color:#E2E8F0; text-shadow:0 1px 6px rgba(0,0,0,.55);}
+/* ================= Unified JDJS Gold Theme for Buttons & Active Controls ================= */
+.btn.primary,
+button.btn.primary,
+.eb-view-tab.active,
+.eb-seg.active,
+.exec-tab.active,
+.gate-tab.active{
+  background:#E5AD44 !important;
+  border-color:#E5AD44 !important;
+  color:#111B2B !important;
+  font-weight:700 !important;
+}
+.btn.primary:hover:not(:disabled),
+button.btn.primary:hover:not(:disabled),
+.eb-view-tab.active:hover,
+.eb-seg.active:hover{
+  background:#D99E32 !important;
+  border-color:#D99E32 !important;
+}
+.cal-cell.today .cal-daynum{color:#B88422 !important;}
+.cal-cell.selected{outline:2px solid #E5AD44 !important;}
