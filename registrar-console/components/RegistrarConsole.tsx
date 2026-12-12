@@ -6,7 +6,6 @@ import Link from "next/link";
 import { LOGO_SRC } from "@/lib/constants";
 import {
   DEFAULT_ADMIN_USERNAME,
-  defaultRegistrarState,
   loadRegistrarState,
   REGISTRAR_NAV,
   saveRegistrarState,
@@ -593,21 +592,6 @@ function RegistrarConsoleInner() {
                 targetType: "settings",
                 result: "success",
                 summary: `Registrar "${adminActor}" changed their password.`,
-                details: {},
-              });
-            }}
-            onResetAll={() => {
-              const blank = defaultRegistrarState();
-              setRoute("dashboard");
-              persistAndSync(blank);
-              void recordAuditLog({
-                actor: adminActor,
-                actorRole: "registrar",
-                console: "Registrar Console",
-                action: "DATA_RESET",
-                targetType: "settings",
-                result: "success",
-                summary: `Registrar "${adminActor}" reset local registrar data.`,
                 details: {},
               });
             }}
