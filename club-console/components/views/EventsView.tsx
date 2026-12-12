@@ -20,6 +20,7 @@ import {
 } from "@/types/club";
 import { CampusEventsBoard } from "@/components/CampusEventsBoard";
 import { Modal } from "@/components/Modal";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
 import { EventsTable } from "@/components/views/EventsTable";
 import { useToast } from "@/components/ToastProvider";
@@ -58,6 +59,9 @@ export function EventsView({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [confirmSubmitId, setConfirmSubmitId] = useState<string | null>(null);
+  const [confirmSaveAndSubmit, setConfirmSaveAndSubmit] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   // Event Modal form state
   const [eName, setEName] = useState("");
@@ -186,7 +190,7 @@ export function EventsView({
     }
   };
 
-  const handleSaveEvent = () => {
+  const handleSaveEvent = (submitToAdmin = false) => {
     const name = eName.trim();
     const date = eDate.trim();
     if (!name || !date) {
@@ -195,6 +199,10 @@ export function EventsView({
     }
     if (eStart && eEnd && eEnd <= eStart) {
       toast("End time must be after start time.", true);
+      return;
+    }
+    if (submitToAdmin && suspended) {
+      toast("This club is suspended — events can't be submitted right now.", true);
       return;
     }
     const data: Omit<ClubEvent, "id" | "review"> = {
@@ -215,26 +223,62 @@ export function EventsView({
         .filter(Boolean),
     };
 
+    const nextReview = submitToAdmin
+      ? {
+          status: "pending" as const,
+          note: "",
+          submittedAt: new Date().toISOString(),
+        }
+      : { status: "draft" as const };
+
     let nextEvents: ClubEvent[];
     if (editingId) {
-      nextEvents = club.events.map((ev) =>
-        ev.id === editingId ? { ...ev, ...data } : ev
+      nextEvents = club.events.map((ev) => {
+        if (ev.id !== editingId) return ev;
+        return submitToAdmin
+          ? { ...ev, ...data, review: nextReview }
+          : { ...ev, ...data };
+      });
+      toast(
+        submitToAdmin
+          ? "Event updated and sent to the registrar for review."
+          : "Event draft updated."
       );
-      toast("Event updated.");
     } else {
       nextEvents = [
         ...club.events,
-        { id: uid("EVT"), review: { status: "draft" }, ...data },
+        { id: uid("EVT"), review: nextReview, ...data },
       ];
-      toast("Event created — submit it to the registrar when ready.");
+      toast(
+        submitToAdmin
+          ? "Event sent to the registrar for review."
+          : "Event saved as draft."
+      );
     }
     onUpdateClub({ ...club, events: nextEvents });
     setModalOpen(false);
   };
 
+  const requestSubmitFromModal = () => {
+    const name = eName.trim();
+    const date = eDate.trim();
+    if (!name || !date) {
+      toast("Event name and date are required.", true);
+      return;
+    }
+    if (eStart && eEnd && eEnd <= eStart) {
+      toast("End time must be after start time.", true);
+      return;
+    }
+    if (suspended) {
+      toast("This club is suspended — events can't be submitted right now.", true);
+      return;
+    }
+    setConfirmSaveAndSubmit(true);
+  };
+
   const handleDeleteEvent = () => {
     if (!editingId) return;
-    if (!confirm("Delete this event?")) return;
     onUpdateClub({
       ...club,
       events: club.events.filter((x) => x.id !== editingId),
@@ -243,7 +287,10 @@ export function EventsView({
     setModalOpen(false);
   };
 
-  const [runSaveEvent, savingEvent] = useAsyncAction(handleSaveEvent, 450);
+  const [runSaveEvent, savingEvent] = useAsyncAction(
+    () => handleSaveEvent(false),
+    450
+  );
   const [runDeleteEvent, deletingEvent] = useAsyncAction(handleDeleteEvent, 350);
 
   const { results: searchedEvents, isSearching } = useFastSearch(
@@ -325,7 +372,7 @@ export function EventsView({
           onAnnouncementsChange={onAnnouncementsChange}
           onOpenNewEvent={() => openEventModal(null)}
           onEditOwnEvent={(id) => openEventModal(id)}
-          onSubmitOwnEvent={handleSubmitEvent}
+          onSubmitOwnEvent={(id) => setConfirmSubmitId(id)}
           submittingEventId={submittingId}
         />
       ) : (
@@ -378,7 +425,7 @@ export function EventsView({
                 rows={filteredRows}
                 submittingId={submittingId}
                 onEdit={(id) => openEventModal(id)}
-                onSubmit={handleSubmitEvent}
+                onSubmit={(id) => setConfirmSubmitId(id)}
               />
             </div>
           </div>
@@ -657,7 +704,7 @@ export function EventsView({
             <LoadingButton
               className="btn danger"
               style={{ marginRight: "auto" }}
-              onClick={() => runDeleteEvent()}
+              onClick={() => setConfirmDeleteOpen(true)}
               loading={deletingEvent}
               loadingText="Deleting…"
             >
@@ -672,15 +719,57 @@ export function EventsView({
             Cancel
           </button>
           <LoadingButton
-            className="btn primary"
+            className="btn ghost"
             onClick={() => runSaveEvent()}
             loading={savingEvent}
             loadingText="Saving…"
           >
-            Save
+            Save as draft
           </LoadingButton>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={requestSubmitFromModal}
+          >
+            Submit to admin
+          </button>
         </div>
       </Modal>
+      <ConfirmModal
+        open={Boolean(confirmSubmitId)}
+        title="Submit event to admin?"
+        message="Send this event to the Office of the Registrar for review and approval?"
+        confirmLabel="Submit to admin"
+        onConfirm={() => {
+          const id = confirmSubmitId;
+          setConfirmSubmitId(null);
+          if (id) void handleSubmitEvent(id);
+        }}
+        onCancel={() => setConfirmSubmitId(null)}
+      />
+      <ConfirmModal
+        open={confirmSaveAndSubmit}
+        title="Submit event to admin?"
+        message={`Send "${eName.trim() || "this event"}" directly to the Office of the Registrar for review?`}
+        confirmLabel="Submit to admin"
+        onConfirm={() => {
+          setConfirmSaveAndSubmit(false);
+          handleSaveEvent(true);
+        }}
+        onCancel={() => setConfirmSaveAndSubmit(false)}
+      />
+      <ConfirmModal
+        open={confirmDeleteOpen}
+        title="Delete event?"
+        message={`Permanently delete "${eName.trim() || "this event"}"? This action cannot be undone.`}
+        confirmLabel="Delete event"
+        danger
+        onConfirm={() => {
+          setConfirmDeleteOpen(false);
+          void runDeleteEvent();
+        }}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </>
   );
 }
