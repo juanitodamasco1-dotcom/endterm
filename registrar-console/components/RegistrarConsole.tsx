@@ -38,7 +38,9 @@ import { RegistrarClubsView } from "@/components/registrar/RegistrarClubsView";
 import { RegistrarEventAppsView } from "@/components/registrar/RegistrarEventAppsView";
 import { RegistrarCalendarView } from "@/components/registrar/RegistrarCalendarView";
 import { RegistrarReportsView } from "@/components/registrar/RegistrarReportsView";
+import { RegistrarLogsView } from "@/components/registrar/RegistrarLogsView";
 import { RegistrarSettingsView } from "@/components/registrar/RegistrarSettingsView";
+import { recordAuditLog } from "@/lib/auditLog";
 
 const emptySubscribe = () => () => {};
 function useIsClient(): boolean {
@@ -97,12 +99,26 @@ function RegistrarConsoleInner() {
     [toast]
   );
 
+  const adminActor = state.auth.username || DEFAULT_ADMIN_USERNAME;
+
   const handleLogin = async () => {
+    const user = authUser.trim().toLowerCase();
     if (signInCooldown > 0) {
-      toast(`Please wait ${signInCooldown}s before signing in again.`, true);
+      const msg = `Please wait ${signInCooldown}s before signing in again.`;
+      toast(msg, true);
+      void recordAuditLog({
+        actor: user || "unknown",
+        actorRole: "registrar",
+        console: "Registrar Console",
+        action: "LOGIN_COOLDOWN",
+        targetType: "session",
+        result: "failed",
+        reason: msg,
+        summary: `Registrar sign-in blocked by 10s cooldown for "${user || "unknown"}".`,
+        details: { cooldownLeftSeconds: signInCooldown },
+      });
       return;
     }
-    const user = authUser.trim().toLowerCase();
     const pass = authPass.trim();
     if (!user || !pass) {
       toast("Enter your username and password.", true);
@@ -118,8 +134,30 @@ function RegistrarConsoleInner() {
       };
       setAuthPass("");
       persistAndSync(next);
+      void recordAuditLog({
+        actor: user,
+        actorRole: "registrar",
+        console: "Registrar Console",
+        action: "LOGIN_SUCCESS",
+        targetType: "session",
+        result: "success",
+        summary: `Registrar "${user}" signed in.`,
+        details: { username: user },
+      });
     } else {
+      const reason = user !== expectedUser ? "unknown user" : "wrong password";
       toast("Incorrect username or password.", true);
+      void recordAuditLog({
+        actor: user,
+        actorRole: "registrar",
+        console: "Registrar Console",
+        action: "LOGIN_FAILED",
+        targetType: "session",
+        result: "failed",
+        reason,
+        summary: `Failed registrar sign-in for "${user}" (${reason}).`,
+        details: { username: user },
+      });
     }
   };
 
@@ -143,6 +181,16 @@ function RegistrarConsoleInner() {
       auth: { ...state.auth, loggedIn: false },
     };
     persistAndSync(next);
+    void recordAuditLog({
+      actor: adminActor,
+      actorRole: "registrar",
+      console: "Registrar Console",
+      action: "LOGOUT",
+      targetType: "session",
+      result: "success",
+      summary: `Registrar "${adminActor}" signed out.`,
+      details: {},
+    });
   };
 
   const handleApproveApp = (a: RegistrarApplication) => {
@@ -202,6 +250,26 @@ function RegistrarConsoleInner() {
     }
     persistAndSync(next);
     toast("Club approved — their dashboard unlocks automatically.");
+    void recordAuditLog({
+      actor: adminActor,
+      actorRole: "registrar",
+      console: "Registrar Console",
+      clubId,
+      clubName: a.clubName,
+      action: "CLUB_APPLICATION_APPROVED",
+      targetType: "application",
+      targetId: a.id,
+      result: "success",
+      oldValue: a.status,
+      newValue: "approved",
+      summary: `Approved club application for "${a.clubName}" (assigned ID ${clubId}).`,
+      details: {
+        assignedClubId: clubId,
+        decidedAt: when,
+        category: a.category,
+        adviserEmail: a.adviserEmail,
+      },
+    });
   };
 
   const handleRejectApp = (a: RegistrarApplication, reason: string) => {
@@ -232,6 +300,22 @@ function RegistrarConsoleInner() {
     }
     persistAndSync(next);
     toast("Application rejected — the club can see the reason.");
+    void recordAuditLog({
+      actor: adminActor,
+      actorRole: "registrar",
+      console: "Registrar Console",
+      clubId: a.assignedClubId || null,
+      clubName: a.clubName,
+      action: "CLUB_APPLICATION_REJECTED",
+      targetType: "application",
+      targetId: a.id,
+      result: "success",
+      reason,
+      oldValue: a.status,
+      newValue: "rejected",
+      summary: `Rejected club application for "${a.clubName}".`,
+      details: { decidedAt: when, reason },
+    });
   };
 
   const handleToggleClub = (club: RegistrarClub) => {
@@ -252,6 +336,21 @@ function RegistrarConsoleInner() {
     };
     persistAndSync(next);
     toast(`Club ${nextStatus === "active" ? "reactivated" : "suspended"}.`);
+    void recordAuditLog({
+      actor: adminActor,
+      actorRole: "registrar",
+      console: "Registrar Console",
+      clubId: club.id,
+      clubName: club.name,
+      action: nextStatus === "active" ? "CLUB_REACTIVATED" : "CLUB_SUSPENDED",
+      targetType: "club",
+      targetId: club.id,
+      result: "success",
+      oldValue: club.status,
+      newValue: nextStatus,
+      summary: `${nextStatus === "active" ? "Reactivated" : "Suspended"} club "${club.name}".`,
+      details: { clubId: club.id },
+    });
   };
 
   const handleDecideEventApp = (
@@ -280,6 +379,31 @@ function RegistrarConsoleInner() {
       (m) => toast(m, true)
     );
     persistAndSync(state);
+    const actionMap = {
+      approved: "EVENT_APPROVED",
+      declined: "EVENT_DECLINED",
+      missing: "EVENT_MARKED_MISSING",
+    } as const;
+    void recordAuditLog({
+      actor: adminActor,
+      actorRole: "registrar",
+      console: "Registrar Console",
+      clubId: app.clubId,
+      clubName: app.clubName,
+      action: actionMap[decision],
+      targetType: "event",
+      targetId: app.eventId,
+      result: "success",
+      reason: finalNote || null,
+      oldValue: app.status,
+      newValue: decision,
+      summary: `${decision === "approved" ? "Approved" : decision === "declined" ? "Declined" : "Marked missing info on"} event "${app.name}" (${app.clubName}).`,
+      details: {
+        eventName: app.name,
+        decidedAt: when,
+        note: finalNote || null,
+      },
+    });
     const msg =
       decision === "approved"
         ? "Event approved"
@@ -453,18 +577,39 @@ function RegistrarConsoleInner() {
           <RegistrarCalendarView events={state.events} clubs={state.clubs} />
         )}
         {route === "reports" && <RegistrarReportsView state={state} />}
+        {route === "logs" && <RegistrarLogsView />}
         {route === "settings" && (
           <RegistrarSettingsView
-            onChangePassword={(passwordHash) =>
+            onChangePassword={(passwordHash) => {
               persistAndSync({
                 ...state,
                 auth: { ...state.auth, passwordHash },
-              })
-            }
+              });
+              void recordAuditLog({
+                actor: adminActor,
+                actorRole: "registrar",
+                console: "Registrar Console",
+                action: "PASSWORD_CHANGED",
+                targetType: "settings",
+                result: "success",
+                summary: `Registrar "${adminActor}" changed their password.`,
+                details: {},
+              });
+            }}
             onResetAll={() => {
               const blank = defaultRegistrarState();
               setRoute("dashboard");
               persistAndSync(blank);
+              void recordAuditLog({
+                actor: adminActor,
+                actorRole: "registrar",
+                console: "Registrar Console",
+                action: "DATA_RESET",
+                targetType: "settings",
+                result: "success",
+                summary: `Registrar "${adminActor}" reset local registrar data.`,
+                details: {},
+              });
             }}
           />
         )}

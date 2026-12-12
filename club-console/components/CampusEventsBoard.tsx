@@ -23,6 +23,7 @@ import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading
 import { Modal } from "@/components/Modal";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { useToast } from "@/components/ToastProvider";
+import { recordAuditLog } from "@/lib/auditLog";
 
 export type ViewerRole = "club" | "admin" | "guest";
 type ScopeFilter = "all" | "mine" | "collab";
@@ -285,13 +286,15 @@ export function CampusEventsBoard({
     title: string;
   } | null>(null);
 
-  const approvedClubs = useMemo(
-    () =>
-      clubs.filter(
-        (c) => c.account.status === "approved" && !!c.account.officialClubId
-      ),
-    [clubs]
-  );
+  const approvedClubs = useMemo(() => {
+    const seen = new Set<string>();
+    return clubs.filter((c) => {
+      const id = c.account.officialClubId;
+      if (c.account.status !== "approved" || !id || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  }, [clubs]);
 
   const otherApprovedClubs = useMemo(
     () =>
@@ -619,6 +622,35 @@ export function CampusEventsBoard({
     onAnnouncementsChange(next);
     setComposerOpen(false);
     toast(existing ? "Announcement updated." : "Announcement published to the campus board.");
+    void recordAuditLog({
+      actor:
+        viewerRole === "admin"
+          ? "registrar"
+          : activeClub?.account.application.adviserEmail || "club-user",
+      actorRole: viewerRole === "admin" ? "registrar" : "club_officer",
+      console: viewerRole === "admin" ? "Registrar Console" : "Club Console",
+      clubId:
+        viewerRole === "admin"
+          ? null
+          : activeClub?.account.officialClubId ||
+            activeClub?.account.application.appId ||
+            null,
+      clubName:
+        viewerRole === "admin"
+          ? null
+          : activeClub?.account.application.clubName || null,
+      action: existing ? "ANNOUNCEMENT_EDITED" : "ANNOUNCEMENT_CREATED",
+      targetType: "announcement",
+      targetId: record.id,
+      result: "success",
+      summary: `${existing ? "Updated" : "Published"} announcement "${record.title}".`,
+      details: {
+        title: record.title,
+        category: record.category,
+        date: record.date,
+        photoCount: record.photos.length,
+      },
+    });
   };
 
   const [runSaveAnn, savingAnn] = useAsyncAction(handleSaveAnnouncement, 400);
@@ -635,6 +667,22 @@ export function CampusEventsBoard({
     if (!pendingDeleteAnn) return;
     const next = removeAnnouncement(pendingDeleteAnn.id, (m) => toast(m, true));
     onAnnouncementsChange(next);
+    void recordAuditLog({
+      actor:
+        viewerRole === "admin"
+          ? "registrar"
+          : activeClub?.account.application.adviserEmail || "club-user",
+      actorRole: viewerRole === "admin" ? "registrar" : "club_officer",
+      console: viewerRole === "admin" ? "Registrar Console" : "Club Console",
+      clubId: pendingDeleteAnn.clubId,
+      clubName: pendingDeleteAnn.authorName,
+      action: "ANNOUNCEMENT_DELETED",
+      targetType: "announcement",
+      targetId: pendingDeleteAnn.id,
+      result: "success",
+      summary: `Deleted announcement "${pendingDeleteAnn.title}".`,
+      details: { title: pendingDeleteAnn.title },
+    });
     setPendingDeleteAnn(null);
     toast("Announcement deleted.");
   };
@@ -643,6 +691,24 @@ export function CampusEventsBoard({
     const next = toggleAnnouncementPin(ann.id, (m) => toast(m, true));
     onAnnouncementsChange(next);
     toast(ann.pinned ? "Unpinned announcement." : "Pinned to top of feed.");
+    void recordAuditLog({
+      actor:
+        viewerRole === "admin"
+          ? "registrar"
+          : activeClub?.account.application.adviserEmail || "club-user",
+      actorRole: viewerRole === "admin" ? "registrar" : "club_officer",
+      console: viewerRole === "admin" ? "Registrar Console" : "Club Console",
+      clubId: ann.clubId,
+      clubName: ann.authorName,
+      action: ann.pinned ? "ANNOUNCEMENT_UNPINNED" : "ANNOUNCEMENT_PINNED",
+      targetType: "announcement",
+      targetId: ann.id,
+      result: "success",
+      oldValue: ann.pinned ? "pinned" : "unpinned",
+      newValue: ann.pinned ? "unpinned" : "pinned",
+      summary: `${ann.pinned ? "Unpinned" : "Pinned"} announcement "${ann.title}".`,
+      details: { title: ann.title },
+    });
   };
 
   const canManageAnn = (ann: Announcement): boolean => {

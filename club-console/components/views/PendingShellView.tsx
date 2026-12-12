@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { CATEGORIES, LOGO_SRC } from "@/lib/constants";
 import { fmtDateTime, getAccredList, isEmail, normalizeEmail, uid } from "@/lib/utils";
+import { recordAuditLog } from "@/lib/auditLog";
 import { Club } from "@/types/club";
 import { ClubDetailFields, ClubDetailValue } from "@/components/ClubDetailFields";
 import { ImagePreviewModal } from "@/components/ImagePreviewModal";
@@ -106,6 +107,28 @@ export function PendingShellView({
         ? "Application submitted — the registrar will review it."
         : "Application resubmitted."
     );
+    void recordAuditLog({
+      actor: adviserEmail,
+      actorRole: "club_officer",
+      console: "Club Console",
+      clubId: updatedClub.account.officialClubId || app.appId,
+      clubName: updatedClub.account.application.clubName,
+      action: isUnregistered
+        ? "CLUB_APPLICATION_SUBMITTED"
+        : "CLUB_APPLICATION_RESUBMITTED",
+      targetType: "application",
+      targetId: app.appId,
+      result: "success",
+      oldValue: club.account.status,
+      newValue: "pending",
+      summary: `${isUnregistered ? "Submitted" : "Resubmitted"} club application for "${updatedClub.account.application.clubName}".`,
+      details: {
+        category: updatedClub.account.application.category,
+        adviserEmail,
+        photoCount: photos.length,
+        submittedAt: updatedClub.account.application.submittedAt,
+      },
+    });
     onResubmit(updatedClub, adviserEmail);
   };
 

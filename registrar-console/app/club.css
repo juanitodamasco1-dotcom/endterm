@@ -1375,10 +1375,11 @@ body::before {
   inset: 0 !important;
   z-index: 250 !important;
   display: flex !important;
-  align-items: center !important;
+  align-items: flex-start !important;
   justify-content: center !important;
-  background: rgba(5, 10, 18, 0.72) !important;
-  padding: 20px !important;
+  overflow-y: auto !important;
+  background: transparent !important;
+  padding: 6vh 20px 28px !important;
 }
 .page-head > div:first-child {
   background: rgba(10, 16, 26, 0.56);
@@ -1413,4 +1414,14 @@ body::before {
 .nav-item:hover {
   transform: translateY(-2px) !important;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34) !important;
+}
+
+/* Prevent .view-enter transform from trapping position:fixed modals, and keep modal within viewport */
+.view-enter {
+  transform: none !important;
+  animation: none !important;
+}
+.modal {
+  max-height: 86vh !important;
+  overflow-y: auto !important;
 }
