@@ -2,6 +2,7 @@ import { SESSION_KEY, STORE_KEY } from "@/lib/constants";
 import { getDefaultAnnouncements } from "@/lib/defaultAnnouncements";
 import { getDefaultClubs } from "@/lib/defaultClubs";
 import { getSupabaseClient } from "@/lib/supabaseClient";
+import { fromRows, rowKey, TABLES, TableName, TableRows, toRows } from "@/lib/tables";
 import { Announcement, Club, SharedDb } from "@/types/club";
 
 const LEGACY_KEYS = [
@@ -10,12 +11,6 @@ const LEGACY_KEYS = [
   "campus_admin_state_v4",
   "campus_club_session_v5",
 ];
-
-type CampusRecordRow = {
-  kind: "club" | "announcement" | "standing";
-  id: string;
-  data: unknown;
-};
 
 let clearedLegacy = false;
 function clearLegacyOnce() {
@@ -32,6 +27,8 @@ const listeners = new Set<() => void>();
 let remoteSynced = false;
 let syncInFlight: Promise<void> | null = null;
 let realtimeStarted = false;
+let writeQueue: Promise<void> = Promise.resolve();
+let writeCount = 0;
 let lastSnapshot: SharedDb | null = null;
 
 function notifyListeners() {
@@ -89,184 +86,115 @@ function writeLocalCache(db: SharedDb, onError?: (msg: string) => void) {
   }
 }
 
-function toRecordRows(db: SharedDb): CampusRecordRow[] {
-  const rows: CampusRecordRow[] = [];
-  for (const club of db.clubs) {
-    rows.push({ kind: "club", id: club.account.application.appId, data: club });
-  }
-  for (const ann of db.announcements || []) {
-    rows.push({ kind: "announcement", id: ann.id, data: ann });
-  }
-  for (const [clubId, value] of Object.entries(db.standing || {})) {
-    rows.push({ kind: "standing", id: clubId, data: { clubId, value } });
-  }
-  return rows;
+const SAVE_ERROR = "Couldn't save to the database — your last change may be lost.";
+
+function enqueue(task: () => Promise<void>, onError?: (msg: string) => void) {
+  writeCount++;
+  writeQueue = writeQueue.then(task).catch((e) => {
+    console.error("Database write failed", e);
+    onError?.(SAVE_ERROR);
+  });
+}
+
+function check({ error }: { error: unknown }) {
+  if (error) throw error;
 }
 
 async function pushChangedRows(prev: SharedDb | null, next: SharedDb) {
   const supabase = getSupabaseClient();
   if (!supabase) return;
 
-  const prevRows = prev ? toRecordRows(prev) : [];
-  const nextRows = toRecordRows(next);
+  const before: TableRows = prev
+    ? toRows(prev)
+    : { clubs: [], club_members: [], club_events: [], announcements: [] };
+  const after = toRows(next);
 
-  const prevMap = new Map<string, string>();
-  for (const r of prevRows) {
-    prevMap.set(`${r.kind}:${r.id}`, JSON.stringify(r.data));
-  }
-
-  const nextMap = new Map<string, CampusRecordRow>();
-  const toUpsert: CampusRecordRow[] = [];
-  for (const r of nextRows) {
-    const key = `${r.kind}:${r.id}`;
-    nextMap.set(key, r);
-    if (prevMap.get(key) !== JSON.stringify(r.data)) {
-      toUpsert.push(r);
+  // Passwords for new sign-ups must be saved before their club row exists.
+  const known = new Set(before.clubs.map((r) => r.adviser_email));
+  for (const club of next.clubs) {
+    const email = club.account.application.adviserEmail;
+    if (email && club.passwordHash && !known.has(email)) {
+      check(
+        await supabase.rpc("register_club_password", {
+          p_email: email,
+          p_hash: club.passwordHash,
+        })
+      );
     }
   }
 
-  const toDelete: { kind: string; id: string }[] = [];
-  for (const r of prevRows) {
-    const key = `${r.kind}:${r.id}`;
-    if (!nextMap.has(key)) {
-      toDelete.push({ kind: r.kind, id: r.id });
+  // Parents (clubs) come first in TABLES, so inserts satisfy the foreign keys.
+  const tables = Object.keys(TABLES) as TableName[];
+  for (const table of tables) {
+    const old = new Map(before[table].map((r) => [rowKey(table, r), JSON.stringify(r)]));
+    const changed = after[table]
+      .filter((r) => old.get(rowKey(table, r)) !== JSON.stringify(r))
+      .map((r) => ({ ...r, updated_at: new Date().toISOString() }));
+    if (changed.length > 0) {
+      check(await supabase.from(table).upsert(changed, { onConflict: TABLES[table].join(",") }));
     }
   }
 
-  if (toUpsert.length > 0) {
-    await supabase
-      .from("campus_records")
-      .upsert(toUpsert, { onConflict: "kind,id" });
-  }
-
-  for (const del of toDelete) {
-    await supabase
-      .from("campus_records")
-      .delete()
-      .eq("kind", del.kind)
-      .eq("id", del.id);
+  for (const table of [...tables].reverse()) {
+    const kept = new Set(after[table].map((r) => rowKey(table, r)));
+    for (const row of before[table]) {
+      if (kept.has(rowKey(table, row))) continue;
+      let query = supabase.from(table).delete();
+      for (const column of TABLES[table]) query = query.eq(column, row[column]);
+      check(await query);
+    }
   }
 }
 
-async function syncFromRemote(): Promise<void> {
+async function fetchRows(): Promise<TableRows | null> {
   const supabase = getSupabaseClient();
-  if (!supabase) return;
+  if (!supabase) return null;
+  const rows: TableRows = { clubs: [], club_members: [], club_events: [], announcements: [] };
+  const PAGE = 1000; // Supabase returns at most this many rows per request
+  for (const table of Object.keys(TABLES) as TableName[]) {
+    for (let from = 0; ; from += PAGE) {
+      let query = supabase.from(table).select("*");
+      for (const column of TABLES[table]) query = query.order(column);
+      const { data, error } = await query.range(from, from + PAGE - 1);
+      if (error || !data) return null;
+      rows[table].push(...data);
+      if (data.length < PAGE) break;
+    }
+  }
+  return rows;
+}
+
+async function syncFromRemote(): Promise<void> {
+  if (!getSupabaseClient()) return;
   if (syncInFlight) return syncInFlight;
 
   syncInFlight = (async () => {
     try {
-      const { data, error } = await supabase
-        .from("campus_records")
-        .select("kind, id, data")
-        .in("kind", ["club", "announcement", "standing"]);
-
-      if (error || !data) return;
+      // Don't read while our own writes are still on their way.
+      await writeQueue;
+      const writesBefore = writeCount;
+      const rows = await fetchRows();
+      if (!rows || writeCount !== writesBefore) return;
 
       const local = readLocalCache();
 
-      if (data.length === 0) {
-        // First sync on empty remote: seed Supabase with local cache
-        const seedRows = toRecordRows(local);
-        if (seedRows.length > 0) {
-          await supabase
-            .from("campus_records")
-            .upsert(seedRows, { onConflict: "kind,id" });
+      if (Object.values(rows).every((list) => list.length === 0)) {
+        // Empty database: seed it with the local cache
+        if (!remoteSynced) {
+          remoteSynced = true;
+          lastSnapshot = structuredClone(local);
+          enqueue(() => pushChangedRows(null, local));
         }
-        lastSnapshot = structuredClone(local);
-        remoteSynced = true;
         return;
       }
 
-      const remoteClubs: Club[] = [];
-      const remoteAnnouncements: Announcement[] = [];
-      const remoteStanding: SharedDb["standing"] = {};
-
-      for (const row of data as CampusRecordRow[]) {
-        if (row.kind === "club" && row.data) {
-          remoteClubs.push(row.data as Club);
-        } else if (row.kind === "announcement" && row.data) {
-          remoteAnnouncements.push(row.data as Announcement);
-        } else if (row.kind === "standing" && row.data) {
-          const s = row.data as {
-            clubId?: string;
-            value?: SharedDb["standing"][string];
-          };
-          if (s.clubId && s.value) {
-            remoteStanding[s.clubId] = s.value;
-          }
-        }
-      }
-
-      // On first sync, upload any local-only clubs/events/announcements/standing
-      const toUpload: CampusRecordRow[] = [];
-      if (!remoteSynced) {
-        const remoteByAppId = new Map(
-          remoteClubs.map((c) => [c.account.application.appId, c])
-        );
-        for (const c of local.clubs) {
-          const appId = c.account.application.appId;
-          const existingRemote = remoteByAppId.get(appId);
-          if (!existingRemote) {
-            remoteClubs.push(c);
-            toUpload.push({ kind: "club", id: appId, data: c });
-          } else {
-            const remoteEvIds = new Set(
-              (existingRemote.events || []).map((ev) => ev.id)
-            );
-            const missingLocalEvents = (c.events || []).filter(
-              (ev) => !remoteEvIds.has(ev.id)
-            );
-            if (missingLocalEvents.length > 0) {
-              existingRemote.events = [
-                ...(existingRemote.events || []),
-                ...missingLocalEvents,
-              ];
-              toUpload.push({ kind: "club", id: appId, data: existingRemote });
-            }
-          }
-        }
-
-        const remoteAnnIds = new Set(remoteAnnouncements.map((a) => a.id));
-        for (const a of local.announcements || []) {
-          if (!remoteAnnIds.has(a.id)) {
-            remoteAnnouncements.push(a);
-            toUpload.push({ kind: "announcement", id: a.id, data: a });
-          }
-        }
-
-        for (const [clubId, val] of Object.entries(local.standing || {})) {
-          if (!remoteStanding[clubId]) {
-            remoteStanding[clubId] = val;
-            toUpload.push({
-              kind: "standing",
-              id: clubId,
-              data: { clubId, value: val },
-            });
-          }
-        }
-
-        if (toUpload.length > 0) {
-          await supabase
-            .from("campus_records")
-            .upsert(toUpload, { onConflict: "kind,id" });
-        }
-      }
-
-      const merged: SharedDb = {
-        clubs: remoteClubs.length > 0 ? remoteClubs : local.clubs,
-        announcements:
-          remoteAnnouncements.length > 0
-            ? remoteAnnouncements
-            : local.announcements,
-        standing: remoteStanding,
-      };
-
-      const changed = JSON.stringify(merged) !== JSON.stringify(local);
-      lastSnapshot = structuredClone(merged);
+      const remote: SharedDb = fromRows(rows);
+      const changed = JSON.stringify(remote) !== JSON.stringify(local);
+      lastSnapshot = structuredClone(remote);
       remoteSynced = true;
 
       if (changed) {
-        writeLocalCache(merged);
+        writeLocalCache(remote);
         notifyListeners();
       }
     } finally {
@@ -277,6 +205,18 @@ async function syncFromRemote(): Promise<void> {
   return syncInFlight;
 }
 
+export async function checkClubPassword(club: Club, hash: string): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return hash === club.passwordHash;
+  await writeQueue;
+  const { data, error } = await supabase.rpc("check_club_login", {
+    p_email: club.account.application.adviserEmail,
+    p_hash: hash,
+  });
+  if (error) console.error("Sign-in check failed", error);
+  return data === true;
+}
+
 function ensureRealtime() {
   if (realtimeStarted || typeof window === "undefined") return;
   const supabase = getSupabaseClient();
@@ -285,16 +225,13 @@ function ensureRealtime() {
 
   void syncFromRemote();
 
-  supabase
-    .channel("campus_records_sync")
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "campus_records" },
-      () => {
-        void syncFromRemote();
-      }
-    )
-    .subscribe();
+  const channel = supabase.channel("campus_tables_sync");
+  for (const table of Object.keys(TABLES)) {
+    channel.on("postgres_changes", { event: "*", schema: "public", table }, () => {
+      void syncFromRemote();
+    });
+  }
+  channel.subscribe();
 }
 
 export const Store = {
@@ -312,7 +249,8 @@ export const Store = {
     writeLocalCache(db, onError);
     lastSnapshot = structuredClone(db);
     notifyListeners();
-    void pushChangedRows(prev, db);
+    const next = structuredClone(db);
+    enqueue(() => pushChangedRows(prev, next), onError);
   },
 
   update(fn: (db: SharedDb) => void, onError?: (msg: string) => void): SharedDb {
@@ -389,6 +327,14 @@ export function saveClubRecord(
   previousEmail?: string | null
 ): Club[] {
   writeSessionEmail(sessionEmail);
+  const newEmail = mine.account.application.adviserEmail;
+  const supabase = getSupabaseClient();
+  if (supabase && previousEmail && previousEmail !== newEmail) {
+    // Queued ahead of the club rows, while the old club still exists.
+    enqueue(async () => {
+      check(await supabase.rpc("move_club_password", { p_old: previousEmail, p_new: newEmail }));
+    }, onError);
+  }
   const updated = Store.update((db) => {
     const key = mine.account.application.adviserEmail;
     const prevKey = previousEmail || key;
