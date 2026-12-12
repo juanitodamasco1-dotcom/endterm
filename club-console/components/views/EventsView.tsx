@@ -10,6 +10,7 @@ import {
   uid,
 } from "@/lib/utils";
 import { useFastSearch } from "@/lib/search";
+import { recordAuditLog } from "@/lib/auditLog";
 import {
   Announcement,
   Club,
@@ -144,6 +145,9 @@ export function EventsView({
     }
     setSubmittingId(id);
     await new Promise((r) => setTimeout(r, 400));
+    const targetEv = club.events.find((ev) => ev.id === id);
+    const prevStatus = targetEv ? reviewOf(targetEv).status : "draft";
+    const isResubmit = prevStatus === "declined" || prevStatus === "missing";
     const nextEvents = club.events.map((ev) => {
       if (ev.id !== id) return ev;
       const prev = reviewOf(ev).status;
@@ -160,6 +164,31 @@ export function EventsView({
     onUpdateClub({ ...club, events: nextEvents });
     setSubmittingId(null);
     toast("Event sent to the registrar for review.");
+    if (targetEv) {
+      void recordAuditLog({
+        actor: club.account.application.adviserEmail,
+        actorRole: "club_officer",
+        console: "Club Console",
+        clubId: club.account.officialClubId || club.account.application.appId,
+        clubName: club.account.application.clubName,
+        action: isResubmit ? "EVENT_RESUBMITTED" : "EVENT_SUBMITTED",
+        targetType: "event",
+        targetId: targetEv.id,
+        result: "success",
+        oldValue: prevStatus,
+        newValue: "pending",
+        summary: `${isResubmit ? "Resubmitted" : "Submitted"} event "${targetEv.name}" for review.`,
+        details: {
+          name: targetEv.name,
+          date: targetEv.date,
+          startTime: targetEv.startTime,
+          endTime: targetEv.endTime,
+          venue: targetEv.venue,
+          targetParticipants: targetEv.targetParticipants,
+          collaborators: targetEv.collaborators.map((c) => c.clubName),
+        },
+      });
+    }
   };
 
   const handlePhotoUpload = async (ev: React.ChangeEvent<HTMLInputElement>) => {
@@ -232,7 +261,13 @@ export function EventsView({
       : { status: "draft" as const };
 
     let nextEvents: ClubEvent[];
+    const actor = club.account.application.adviserEmail;
+    const clubId = club.account.officialClubId || club.account.application.appId;
+    const clubTitle = club.account.application.clubName;
+
     if (editingId) {
+      const prevEv = club.events.find((ev) => ev.id === editingId);
+      const prevReviewStatus = prevEv ? reviewOf(prevEv).status : "draft";
       nextEvents = club.events.map((ev) => {
         if (ev.id !== editingId) return ev;
         return submitToAdmin
@@ -244,16 +279,135 @@ export function EventsView({
           ? "Event updated and sent to the registrar for review."
           : "Event draft updated."
       );
+      if (eStatus === "cancelled" && prevEv?.status !== "cancelled") {
+        void recordAuditLog({
+          actor,
+          actorRole: "club_officer",
+          console: "Club Console",
+          clubId,
+          clubName: clubTitle,
+          action: "EVENT_CANCELLED",
+          targetType: "event",
+          targetId: editingId,
+          result: "success",
+          oldValue: prevEv?.status || "auto",
+          newValue: "cancelled",
+          summary: `Cancelled event "${name}".`,
+          details: { date, venue: data.venue },
+        });
+      }
+      if (data.photos.length > (prevEv?.photos?.length || 0)) {
+        void recordAuditLog({
+          actor,
+          actorRole: "club_officer",
+          console: "Club Console",
+          clubId,
+          clubName: clubTitle,
+          action: "EVENT_PHOTOS_UPLOADED",
+          targetType: "event",
+          targetId: editingId,
+          result: "success",
+          summary: `Uploaded photos to event "${name}" (${data.photos.length} total).`,
+          details: { photoCount: data.photos.length },
+        });
+      }
+      if (
+        JSON.stringify(data.collaborators) !==
+        JSON.stringify(prevEv?.collaborators || [])
+      ) {
+        void recordAuditLog({
+          actor,
+          actorRole: "club_officer",
+          console: "Club Console",
+          clubId,
+          clubName: clubTitle,
+          action: "EVENT_COLLABORATORS_UPDATED",
+          targetType: "event",
+          targetId: editingId,
+          result: "success",
+          summary: `Updated collaborating clubs for "${name}".`,
+          details: {
+            collaborators: data.collaborators.map((c) => c.clubName),
+          },
+        });
+      }
+      void recordAuditLog({
+        actor,
+        actorRole: "club_officer",
+        console: "Club Console",
+        clubId,
+        clubName: clubTitle,
+        action: submitToAdmin
+          ? prevReviewStatus === "declined" || prevReviewStatus === "missing"
+            ? "EVENT_RESUBMITTED"
+            : "EVENT_SUBMITTED"
+          : "EVENT_EDITED",
+        targetType: "event",
+        targetId: editingId,
+        result: "success",
+        oldValue: prevReviewStatus,
+        newValue: submitToAdmin ? "pending" : prevReviewStatus,
+        summary: `${submitToAdmin ? "Submitted" : "Edited"} event "${name}".`,
+        details: {
+          name,
+          date,
+          startTime: data.startTime,
+          endTime: data.endTime,
+          venue: data.venue,
+          targetParticipants: data.targetParticipants,
+          collaborators: data.collaborators.map((c) => c.clubName),
+          photoCount: data.photos.length,
+        },
+      });
     } else {
+      const newEvId = uid("EVT");
       nextEvents = [
         ...club.events,
-        { id: uid("EVT"), review: nextReview, ...data },
+        { id: newEvId, review: nextReview, ...data },
       ];
       toast(
         submitToAdmin
           ? "Event sent to the registrar for review."
           : "Event saved as draft."
       );
+      if (data.photos.length > 0) {
+        void recordAuditLog({
+          actor,
+          actorRole: "club_officer",
+          console: "Club Console",
+          clubId,
+          clubName: clubTitle,
+          action: "EVENT_PHOTOS_UPLOADED",
+          targetType: "event",
+          targetId: newEvId,
+          result: "success",
+          summary: `Uploaded ${data.photos.length} photo(s) to event "${name}".`,
+          details: { photoCount: data.photos.length },
+        });
+      }
+      void recordAuditLog({
+        actor,
+        actorRole: "club_officer",
+        console: "Club Console",
+        clubId,
+        clubName: clubTitle,
+        action: submitToAdmin ? "EVENT_SUBMITTED" : "EVENT_DRAFT_CREATED",
+        targetType: "event",
+        targetId: newEvId,
+        result: "success",
+        newValue: submitToAdmin ? "pending" : "draft",
+        summary: `${submitToAdmin ? "Created and submitted" : "Created draft"} event "${name}".`,
+        details: {
+          name,
+          date,
+          startTime: data.startTime,
+          endTime: data.endTime,
+          venue: data.venue,
+          targetParticipants: data.targetParticipants,
+          collaborators: data.collaborators.map((c) => c.clubName),
+          photoCount: data.photos.length,
+        },
+      });
     }
     onUpdateClub({ ...club, events: nextEvents });
     setModalOpen(false);
@@ -279,9 +433,24 @@ export function EventsView({
 
   const handleDeleteEvent = () => {
     if (!editingId) return;
+    const deleted = club.events.find((x) => x.id === editingId);
     onUpdateClub({
       ...club,
       events: club.events.filter((x) => x.id !== editingId),
+    });
+    void recordAuditLog({
+      actor: club.account.application.adviserEmail,
+      actorRole: "club_officer",
+      console: "Club Console",
+      clubId: club.account.officialClubId || club.account.application.appId,
+      clubName: club.account.application.clubName,
+      action: "EVENT_DELETED",
+      targetType: "event",
+      targetId: editingId,
+      result: "success",
+      oldValue: deleted ? reviewOf(deleted).status : null,
+      summary: `Deleted event "${deleted?.name || editingId}".`,
+      details: { name: deleted?.name || null, date: deleted?.date || null },
     });
     toast("Event deleted.");
     setModalOpen(false);

@@ -24,6 +24,7 @@ export const REGISTRAR_NAV: {
     | "events"
     | "calendar"
     | "reports"
+    | "logs"
     | "settings";
   label: string;
   icon: string;
@@ -34,6 +35,7 @@ export const REGISTRAR_NAV: {
   { id: "events", label: "Events & Feed", icon: "▤" },
   { id: "calendar", label: "Calendar", icon: "▦" },
   { id: "reports", label: "Reports", icon: "◔" },
+  { id: "logs", label: "Activity Log", icon: "≣" },
   { id: "settings", label: "Settings", icon: "●" },
 ];
 
@@ -77,6 +79,9 @@ export function syncSharedIntoRegistrar(base: RegistrarState): RegistrarState {
   const events: RegistrarEvent[] = base.events.filter((x) => !x.shared);
   const eventApps: RegistrarEventApp[] = [];
 
+  const seenAppIds = new Set<string>(applications.map((x) => x.id));
+  const seenClubIds = new Set<string>(clubs.map((x) => x.id));
+
   db.clubs.forEach((rec) => {
     const acc = rec.account;
     const ap = acc?.application;
@@ -98,42 +103,49 @@ export function syncSharedIntoRegistrar(base: RegistrarState): RegistrarState {
       adviserEmail: ap.adviserEmail,
     };
 
-    applications.push({
-      shared: true,
-      id: ap.appId || `APP-${acc.officialClubId || ap.adviserEmail}`,
-      clubEmail: ap.adviserEmail,
-      clubName: ap.clubName,
-      category: ap.category,
-      description: ap.description || "",
-      submittedAt:
-        ap.submittedAt || acc.approvedAt || "1970-01-01T00:00:00.000Z",
-      status:
-        acc.status === "approved"
-          ? "approved"
-          : acc.status === "rejected"
-          ? "rejected"
-          : "pending",
-      decidedAt: acc.approvedAt || null,
-      reason: acc.rejectionReason || null,
-      assignedClubId: acc.officialClubId || null,
-      ...A,
-      ...P,
-    });
+    const appId = ap.appId || `APP-${acc.officialClubId || ap.adviserEmail}`;
+    if (!seenAppIds.has(appId)) {
+      seenAppIds.add(appId);
+      applications.push({
+        shared: true,
+        id: appId,
+        clubEmail: ap.adviserEmail,
+        clubName: ap.clubName,
+        category: ap.category,
+        description: ap.description || "",
+        submittedAt:
+          ap.submittedAt || acc.approvedAt || "1970-01-01T00:00:00.000Z",
+        status:
+          acc.status === "approved"
+            ? "approved"
+            : acc.status === "rejected"
+            ? "rejected"
+            : "pending",
+        decidedAt: acc.approvedAt || null,
+        reason: acc.rejectionReason || null,
+        assignedClubId: acc.officialClubId || null,
+        ...A,
+        ...P,
+      });
+    }
 
     if (acc.status !== "approved" || !acc.officialClubId) return;
     const cid = acc.officialClubId;
 
-    clubs.push({
-      shared: true,
-      id: cid,
-      name: ap.clubName,
-      category: ap.category,
-      status: db.standing?.[cid] === "suspended" ? "suspended" : "active",
-      approvedAt: acc.approvedAt,
-      members: (rec.members || []).length,
-      ...A,
-      ...P,
-    });
+    if (!seenClubIds.has(cid)) {
+      seenClubIds.add(cid);
+      clubs.push({
+        shared: true,
+        id: cid,
+        name: ap.clubName,
+        category: ap.category,
+        status: db.standing?.[cid] === "suspended" ? "suspended" : "active",
+        approvedAt: acc.approvedAt,
+        members: (rec.members || []).length,
+        ...A,
+        ...P,
+      });
+    }
 
     (rec.events || []).forEach((ev) => {
       const rv = ev.review || { status: "draft" as const };

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { ROLES, YEAR_LEVELS } from "@/lib/constants";
 import { fmtDate, fullName, isEmail, normalizeEmail, todayStr, uid } from "@/lib/utils";
 import { useFastSearch } from "@/lib/search";
+import { recordAuditLog } from "@/lib/auditLog";
 import { Club, Member } from "@/types/club";
 import { Modal } from "@/components/Modal";
 import { ConfirmModal } from "@/components/ConfirmModal";
@@ -122,17 +123,47 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
     };
 
     let nextMembers: Member[];
+    const actor = club.account.application.adviserEmail;
+    const clubId = club.account.officialClubId || club.account.application.appId;
+    const clubTitle = club.account.application.clubName;
     if (editingMemberId) {
       nextMembers = club.members.map((m) =>
         m.id === editingMemberId ? { ...m, ...data } : m
       );
       toast("Member updated.");
+      void recordAuditLog({
+        actor,
+        actorRole: "club_officer",
+        console: "Club Console",
+        clubId,
+        clubName: clubTitle,
+        action: "MEMBER_EDITED",
+        targetType: "member",
+        targetId: editingMemberId,
+        result: "success",
+        summary: `Updated member "${firstName} ${lastName}" (${data.role}).`,
+        details: { email: data.email, role: data.role, program: data.program },
+      });
     } else {
+      const newId = uid("MEM");
       nextMembers = [
         ...club.members,
-        { id: uid("MEM"), joinedAt: todayStr(), ...data },
+        { id: newId, joinedAt: todayStr(), ...data },
       ];
       toast("Member added.");
+      void recordAuditLog({
+        actor,
+        actorRole: "club_officer",
+        console: "Club Console",
+        clubId,
+        clubName: clubTitle,
+        action: "MEMBER_ADDED",
+        targetType: "member",
+        targetId: newId,
+        result: "success",
+        summary: `Added member "${firstName} ${lastName}" (${data.role}).`,
+        details: { email: data.email, role: data.role, program: data.program },
+      });
     }
     onUpdateClub({ ...club, members: nextMembers });
     setModalOpen(false);
@@ -148,9 +179,23 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
 
   const confirmDeleteMember = () => {
     if (!pendingDeleteMemberId) return;
+    const removed = club.members.find((m) => m.id === pendingDeleteMemberId);
     onUpdateClub({
       ...club,
       members: club.members.filter((m) => m.id !== pendingDeleteMemberId),
+    });
+    void recordAuditLog({
+      actor: club.account.application.adviserEmail,
+      actorRole: "club_officer",
+      console: "Club Console",
+      clubId: club.account.officialClubId || club.account.application.appId,
+      clubName: club.account.application.clubName,
+      action: "MEMBER_DELETED",
+      targetType: "member",
+      targetId: pendingDeleteMemberId,
+      result: "success",
+      summary: `Removed member "${removed ? `${removed.firstName} ${removed.lastName}` : pendingDeleteMemberId}".`,
+      details: { email: removed?.email || null, role: removed?.role || null },
     });
     setPendingDeleteMemberId(null);
     toast("Member removed.");

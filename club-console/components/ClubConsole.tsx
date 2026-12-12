@@ -12,6 +12,7 @@ import {
 import { Announcement, Club, RouteId } from "@/types/club";
 import { ToastProvider, useToast } from "@/components/ToastProvider";
 import { ConfirmModal } from "@/components/ConfirmModal";
+import { recordAuditLog } from "@/lib/auditLog";
 import { ConsoleSkeleton, ScreenLoader, useMinDelay } from "@/components/Loading";
 import { LandingView } from "@/components/views/LandingView";
 import { CampusEventsBoard } from "@/components/CampusEventsBoard";
@@ -91,11 +92,25 @@ function ClubConsoleInner() {
   }, []);
 
   const performLogout = useCallback(() => {
+    const email = sessionEmail || "club-user";
+    const club = clubs.find((c) => c.account.application.adviserEmail === email);
+    void recordAuditLog({
+      actor: email,
+      actorRole: "club_officer",
+      console: "Club Console",
+      clubId: club?.account.officialClubId || club?.account.application.appId || null,
+      clubName: club?.account.application.clubName || null,
+      action: "LOGOUT",
+      targetType: "session",
+      result: "success",
+      summary: `Club officer "${email}" signed out.`,
+      details: {},
+    });
     setConfirmLogout(false);
     writeSessionEmail(null);
     setSessionEmail(null);
     setRoute("overview");
-  }, []);
+  }, [clubs, sessionEmail]);
 
   const handleUpdateClub = useCallback(
     (updatedClub: Club, nextSessionEmail?: string) => {
@@ -282,8 +297,27 @@ function ClubConsoleInner() {
           <ProfileView
             club={activeClub}
             onClearRecords={() => {
+              const memberCount = activeClub.members.length;
+              const eventCount = activeClub.events.length;
               handleUpdateClub({ ...activeClub, members: [], events: [] });
               setRoute("overview");
+              void recordAuditLog({
+                actor: activeClub.account.application.adviserEmail,
+                actorRole: "club_officer",
+                console: "Club Console",
+                clubId:
+                  activeClub.account.officialClubId ||
+                  activeClub.account.application.appId,
+                clubName: activeClub.account.application.clubName,
+                action: "PROFILE_DATA_RESET",
+                targetType: "profile",
+                targetId:
+                  activeClub.account.officialClubId ||
+                  activeClub.account.application.appId,
+                result: "success",
+                summary: `Cleared ${memberCount} members and ${eventCount} events for "${activeClub.account.application.clubName}".`,
+                details: { clearedMembers: memberCount, clearedEvents: eventCount },
+              });
             }}
           />
         )}

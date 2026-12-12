@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { CATEGORIES, LOGO_SRC } from "@/lib/constants";
 import { isEmail, normalizeEmail, sha256Hex } from "@/lib/utils";
+import { recordAuditLog } from "@/lib/auditLog";
 import { Club } from "@/types/club";
 import { useToast } from "@/components/ToastProvider";
 import { LoadingButton, useAsyncAction } from "@/components/Loading";
@@ -35,11 +36,23 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   }, [signInCooldown]);
 
   const handleSignIn = async () => {
+    const norm = normalizeEmail(email);
     if (signInCooldown > 0) {
-      toast(`Please wait ${signInCooldown}s before signing in again.`, true);
+      const msg = `Please wait ${signInCooldown}s before signing in again.`;
+      toast(msg, true);
+      void recordAuditLog({
+        actor: norm || "unknown",
+        actorRole: "club_officer",
+        console: "Club Console",
+        action: "LOGIN_COOLDOWN",
+        targetType: "session",
+        result: "failed",
+        reason: msg,
+        summary: `Club sign-in blocked by 10s cooldown for "${norm || "unknown"}".`,
+        details: { cooldownLeftSeconds: signInCooldown },
+      });
       return;
     }
-    const norm = normalizeEmail(email);
     const pw = password.trim();
     if (!norm || !pw) {
       toast("Enter your email and password.", true);
@@ -49,13 +62,49 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
     const club = clubs.find((c) => c.account.application.adviserEmail === norm);
     if (!club) {
       toast("No club found with that email.", true);
+      void recordAuditLog({
+        actor: norm,
+        actorRole: "club_officer",
+        console: "Club Console",
+        action: "LOGIN_FAILED",
+        targetType: "session",
+        result: "failed",
+        reason: "unknown user",
+        summary: `Failed club sign-in for "${norm}" (unknown user).`,
+        details: {},
+      });
       return;
     }
     const hash = await sha256Hex(pw);
     if (hash !== club.passwordHash) {
       toast("Incorrect password.", true);
+      void recordAuditLog({
+        actor: norm,
+        actorRole: "club_officer",
+        console: "Club Console",
+        clubId: club.account.officialClubId || club.account.application.appId,
+        clubName: club.account.application.clubName || null,
+        action: "LOGIN_FAILED",
+        targetType: "session",
+        result: "failed",
+        reason: "wrong password",
+        summary: `Failed club sign-in for "${norm}" (wrong password).`,
+        details: {},
+      });
       return;
     }
+    void recordAuditLog({
+      actor: norm,
+      actorRole: "club_officer",
+      console: "Club Console",
+      clubId: club.account.officialClubId || club.account.application.appId,
+      clubName: club.account.application.clubName || null,
+      action: "LOGIN_SUCCESS",
+      targetType: "session",
+      result: "success",
+      summary: `Club officer "${norm}" signed in.`,
+      details: {},
+    });
     onSignIn(norm);
   };
 

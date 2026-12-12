@@ -5,6 +5,7 @@ export type RegistrarRouteId =
   | "events"
   | "calendar"
   | "reports"
+  | "logs"
   | "settings";
 
 export type EventAppStatus = "pending" | "approved" | "declined" | "missing";
