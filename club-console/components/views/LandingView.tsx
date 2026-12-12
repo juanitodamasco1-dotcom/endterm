@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CATEGORIES, LOGO_SRC } from "@/lib/constants";
 import { isEmail, normalizeEmail, sha256Hex } from "@/lib/utils";
 import { recordAuditLog } from "@/lib/auditLog";
+import { checkClubPassword } from "@/lib/store";
 import { Club } from "@/types/club";
 import { useToast } from "@/components/ToastProvider";
 import { LoadingButton, useAsyncAction } from "@/components/Loading";
@@ -76,7 +77,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       return;
     }
     const hash = await sha256Hex(pw);
-    if (hash !== club.passwordHash) {
+    if (!(await checkClubPassword(club, hash))) {
       toast("Incorrect password.", true);
       void recordAuditLog({
         actor: norm,
