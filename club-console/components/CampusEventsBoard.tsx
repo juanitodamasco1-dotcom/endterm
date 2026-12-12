@@ -1681,37 +1681,51 @@ export function CampusEventsBoard({
               {detailItem.body || "No additional details provided."}
             </p>
             {detailItem.photos.length > 0 && (
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
-                  gap: "10px",
-                  marginBottom: "16px",
-                }}
-              >
-                {detailItem.photos.map((src, idx) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    key={idx}
-                    src={src}
-                    alt={`${detailItem.title} photo ${idx + 1}`}
-                    style={{
-                      width: "100%",
-                      height: "120px",
-                      objectFit: "cover",
-                      borderRadius: "8px",
-                      cursor: "pointer",
-                      border: "1px solid var(--line)",
-                    }}
-                    onClick={() =>
-                      setLightbox({
-                        photos: detailItem.photos,
-                        index: idx,
-                        title: detailItem.title,
-                      })
-                    }
-                  />
-                ))}
+              <div style={{ marginBottom: "16px" }}>
+                <div style={{ fontSize: "11.5px", color: "var(--muted)", marginBottom: "6px" }}>
+                  Attached photos ({detailItem.photos.length}) — click any photo to enlarge
+                </div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+                    gap: "10px",
+                  }}
+                >
+                  {detailItem.photos.map((src, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() =>
+                        setLightbox({
+                          photos: detailItem.photos,
+                          index: idx,
+                          title: detailItem.title,
+                        })
+                      }
+                      style={{
+                        padding: 0,
+                        border: "1px solid var(--line)",
+                        borderRadius: "8px",
+                        overflow: "hidden",
+                        cursor: "zoom-in",
+                        background: "transparent",
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={src}
+                        alt={`${detailItem.title} photo ${idx + 1}`}
+                        style={{
+                          width: "100%",
+                          height: "120px",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             <div className="modal-actions">
