@@ -197,20 +197,32 @@ async function syncFromRemote(): Promise<void> {
         }
       }
 
-      // On first sync, upload any local-only clubs/announcements/standing
+      // On first sync, upload any local-only clubs/events/announcements/standing
       const toUpload: CampusRecordRow[] = [];
       if (!remoteSynced) {
-        const remoteClubIds = new Set(
-          remoteClubs.map((c) => c.account.application.appId)
+        const remoteByAppId = new Map(
+          remoteClubs.map((c) => [c.account.application.appId, c])
         );
         for (const c of local.clubs) {
-          if (!remoteClubIds.has(c.account.application.appId)) {
+          const appId = c.account.application.appId;
+          const existingRemote = remoteByAppId.get(appId);
+          if (!existingRemote) {
             remoteClubs.push(c);
-            toUpload.push({
-              kind: "club",
-              id: c.account.application.appId,
-              data: c,
-            });
+            toUpload.push({ kind: "club", id: appId, data: c });
+          } else {
+            const remoteEvIds = new Set(
+              (existingRemote.events || []).map((ev) => ev.id)
+            );
+            const missingLocalEvents = (c.events || []).filter(
+              (ev) => !remoteEvIds.has(ev.id)
+            );
+            if (missingLocalEvents.length > 0) {
+              existingRemote.events = [
+                ...(existingRemote.events || []),
+                ...missingLocalEvents,
+              ];
+              toUpload.push({ kind: "club", id: appId, data: existingRemote });
+            }
           }
         }
 
@@ -322,12 +334,25 @@ export const Store = {
       void syncFromRemote();
       cb();
     };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void syncFromRemote();
+      }
+    };
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncFromRemote();
+      }
+    }, 6000);
     window.addEventListener("storage", onStorage);
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       listeners.delete(cb);
+      clearInterval(poll);
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   },
 };

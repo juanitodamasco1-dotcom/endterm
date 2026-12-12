@@ -1429,3 +1429,12 @@ body::before {
   width: 100%;
   object-fit: contain;
 }
+
+/* Sidebar nav-item hover float animation */
+.nav-item {
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, color 0.16s ease !important;
+}
+.nav-item:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34) !important;
+}
