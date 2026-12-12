@@ -6,6 +6,7 @@ import { fmtDate, fullName, isEmail, normalizeEmail, todayStr, uid } from "@/lib
 import { useFastSearch } from "@/lib/search";
 import { Club, Member } from "@/types/club";
 import { Modal } from "@/components/Modal";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
 import { PersonFields, PersonValue } from "@/components/PersonFields";
 import { useToast } from "@/components/ToastProvider";
@@ -137,12 +138,21 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
     setModalOpen(false);
   };
 
+  const [pendingDeleteMemberId, setPendingDeleteMemberId] = useState<string | null>(
+    null
+  );
+
   const handleDeleteMember = (id: string) => {
-    if (!confirm("Remove this member?")) return;
+    setPendingDeleteMemberId(id);
+  };
+
+  const confirmDeleteMember = () => {
+    if (!pendingDeleteMemberId) return;
     onUpdateClub({
       ...club,
-      members: club.members.filter((m) => m.id !== id),
+      members: club.members.filter((m) => m.id !== pendingDeleteMemberId),
     });
+    setPendingDeleteMemberId(null);
     toast("Member removed.");
   };
 
@@ -317,6 +327,15 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
           </LoadingButton>
         </div>
       </Modal>
+      <ConfirmModal
+        open={Boolean(pendingDeleteMemberId)}
+        title="Remove member?"
+        message="Remove this member from your club roster? This action cannot be undone."
+        confirmLabel="Remove member"
+        danger
+        onConfirm={confirmDeleteMember}
+        onCancel={() => setPendingDeleteMemberId(null)}
+      />
     </>
   );
 }

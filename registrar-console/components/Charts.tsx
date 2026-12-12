@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 export interface ChartDatum {
   label: string;
@@ -111,6 +111,32 @@ export function ExecDonutBreakdown({
   centerLabel?: string;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [detailIdx, setDetailIdx] = useState<number | null>(null);
+  const detailTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (detailTimerRef.current) clearTimeout(detailTimerRef.current);
+    };
+  }, []);
+
+  const handleEnter = (i: number) => {
+    setHoverIdx(i);
+    if (detailTimerRef.current) clearTimeout(detailTimerRef.current);
+    setDetailIdx(null);
+    detailTimerRef.current = setTimeout(() => {
+      setDetailIdx(i);
+    }, 1200);
+  };
+
+  const handleLeave = () => {
+    setHoverIdx(null);
+    setDetailIdx(null);
+    if (detailTimerRef.current) {
+      clearTimeout(detailTimerRef.current);
+      detailTimerRef.current = null;
+    }
+  };
   const total = data.reduce((a, d) => a + d.value, 0);
   const items = useMemo(
     () =>
@@ -154,8 +180,8 @@ export function ExecDonutBreakdown({
             strokeWidth={r - r2}
             opacity={dim}
             style={{ transition: "opacity .15s ease", cursor: "pointer" }}
-            onMouseEnter={() => setHoverIdx(i)}
-            onMouseLeave={() => setHoverIdx(null)}
+            onMouseEnter={() => handleEnter(i)}
+            onMouseLeave={handleLeave}
           />
         );
         return { ang: a1, nodes: acc.nodes };
@@ -182,8 +208,8 @@ export function ExecDonutBreakdown({
           fill={d.color}
           opacity={dim}
           style={{ transition: "opacity .15s ease", cursor: "pointer" }}
-          onMouseEnter={() => setHoverIdx(i)}
-          onMouseLeave={() => setHoverIdx(null)}
+          onMouseEnter={() => handleEnter(i)}
+          onMouseLeave={handleLeave}
         />
       );
       return { ang: a1, nodes: acc.nodes };
@@ -227,22 +253,43 @@ export function ExecDonutBreakdown({
         <text
           x={cx}
           y={cy + 16}
-          fontSize="11"
+          fontSize="10"
           textAnchor="middle"
           fill="var(--ink-soft)"
           fontFamily="var(--font-body)"
         >
-          {truncateLabel(centerSub, 15)}
+          {truncateLabel(centerSub, 12)}
         </text>
       </svg>
+
+      {detailIdx !== null && items[detailIdx] && (
+        <div
+          style={{
+            marginBottom: "10px",
+            padding: "8px 12px",
+            borderRadius: "8px",
+            background: "rgba(15, 23, 42, 0.92)",
+            border: "1px solid rgba(229, 173, 68, 0.4)",
+            color: "#f8fafc",
+            fontSize: "12px",
+          }}
+        >
+          <div style={{ fontWeight: 700, color: "#fbbf24" }}>
+            {items[detailIdx].label}
+          </div>
+          <div style={{ color: "#cbd5e1", marginTop: "2px" }}>
+            {items[detailIdx].value} {centerLabel || "records"} ({items[detailIdx].pct}% of total {total})
+          </div>
+        </div>
+      )}
 
       <div className="exec-breakdown">
         {items.map((d, i) => (
           <div
             key={`${d.label}-${i}`}
             className={`exec-breakdown-row${hoverIdx === i ? " is-hover" : ""}`}
-            onMouseEnter={() => setHoverIdx(i)}
-            onMouseLeave={() => setHoverIdx(null)}
+            onMouseEnter={() => handleEnter(i)}
+            onMouseLeave={handleLeave}
           >
             <span className="exec-breakdown-left">
               <span
@@ -277,6 +324,32 @@ export function BarChart({
   unit?: string;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [detailIdx, setDetailIdx] = useState<number | null>(null);
+  const detailTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (detailTimerRef.current) clearTimeout(detailTimerRef.current);
+    };
+  }, []);
+
+  const handleBarEnter = (i: number) => {
+    setHoverIdx(i);
+    if (detailTimerRef.current) clearTimeout(detailTimerRef.current);
+    setDetailIdx(null);
+    detailTimerRef.current = setTimeout(() => {
+      setDetailIdx(i);
+    }, 1200);
+  };
+
+  const handleBarLeave = () => {
+    setHoverIdx(null);
+    setDetailIdx(null);
+    if (detailTimerRef.current) {
+      clearTimeout(detailTimerRef.current);
+      detailTimerRef.current = null;
+    }
+  };
 
   const padL = 36;
   const padR = 16;
@@ -284,11 +357,12 @@ export function BarChart({
   const n = Math.max(data.length, 1);
   const chartW = width - padL - padR;
   const gap = chartW / n;
-  const rotate = gap < 48;
-  const padB = rotate ? 56 : 28;
+  const rotate = gap < 68 || data.some((d) => d.label.length > 9);
+  const padB = rotate ? 64 : 30;
   const height = baseHeight + (rotate ? padB - 28 : 0);
   const chartH = height - padT - padB;
-  const maxChars = rotate ? 13 : Math.max(5, Math.floor(gap / 6.2));
+  const maxChars = rotate ? 14 : Math.max(6, Math.floor(gap / 6.8));
+  const totalVal = data.reduce((a, d) => a + d.value, 0);
 
   const rawMax = Math.max(1, ...data.map((d) => d.value));
   const { top, levels } = niceCeil(rawMax, 4);
@@ -303,7 +377,7 @@ export function BarChart({
         style={{ height: "auto", display: "block" }}
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        onMouseLeave={() => setHoverIdx(null)}
+        onMouseLeave={handleBarLeave}
       >
         {levels.map((lv) => {
           const y = yAt(lv);
@@ -343,7 +417,7 @@ export function BarChart({
           return (
             <g
               key={`${d.label}-${i}`}
-              onMouseEnter={() => setHoverIdx(i)}
+              onMouseEnter={() => handleBarEnter(i)}
               style={{ cursor: "pointer" }}
             >
               <rect
@@ -393,8 +467,16 @@ export function BarChart({
             ).toFixed(1)}%`,
           }}
         >
-          {data[hoverIdx].value}
-          {unit ? ` ${unit}` : ""}
+          <div>
+            {data[hoverIdx].value}
+            {unit ? ` ${unit}` : ""}
+          </div>
+          {detailIdx === hoverIdx && (
+            <div style={{ fontSize: "10.5px", color: "#cbd5e1", marginTop: "3px", fontWeight: 400 }}>
+              {data[hoverIdx].label} ·{" "}
+              {totalVal > 0 ? Math.round((data[hoverIdx].value / totalVal) * 100) : 0}% of total
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -26,47 +26,46 @@ export function ConfirmModal({
 }: ConfirmModalProps) {
   return (
     <Modal open={open} onClose={onCancel}>
-      <div style={{ padding: "4px 2px" }}>
+      <div style={{ padding: "8px 4px", textAlign: "center" }}>
         <div
           style={{
             display: "flex",
+            flexDirection: "column",
             alignItems: "center",
-            gap: "12px",
+            gap: "10px",
             marginBottom: "10px",
           }}
         >
           <span
             aria-hidden="true"
             style={{
-              width: "38px",
-              height: "38px",
-              borderRadius: "10px",
+              width: "44px",
+              height: "44px",
+              borderRadius: "12px",
               display: "grid",
               placeItems: "center",
-              flexShrink: 0,
               background: danger
-                ? "rgba(239, 68, 68, 0.14)"
-                : "rgba(234, 179, 8, 0.16)",
+                ? "rgba(239, 68, 68, 0.16)"
+                : "rgba(234, 179, 8, 0.18)",
               border: danger
-                ? "1px solid rgba(239, 68, 68, 0.35)"
-                : "1px solid rgba(234, 179, 8, 0.35)",
+                ? "1px solid rgba(239, 68, 68, 0.4)"
+                : "1px solid rgba(234, 179, 8, 0.4)",
               color: danger ? "#f87171" : "#fbbf24",
-              fontSize: "18px",
+              fontSize: "20px",
               fontWeight: 700,
             }}
           >
             {danger ? "!" : "?"}
           </span>
-          <div>
-            <h3 style={{ margin: 0, fontSize: "17px", fontWeight: 700 }}>
-              {title}
-            </h3>
-          </div>
+          <h3 style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>
+            {title}
+          </h3>
         </div>
 
         <p
           style={{
-            margin: "0 0 20px",
+            margin: "0 auto 22px",
+            maxWidth: "360px",
             fontSize: "14px",
             lineHeight: 1.5,
             color: "var(--muted)",
@@ -78,7 +77,7 @@ export function ConfirmModal({
         <div
           style={{
             display: "flex",
-            justifyContent: "flex-end",
+            justifyContent: "center",
             gap: "10px",
           }}
         >

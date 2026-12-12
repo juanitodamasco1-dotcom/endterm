@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { CATEGORIES, LOGO_SRC } from "@/lib/constants";
 import { isEmail, normalizeEmail, sha256Hex } from "@/lib/utils";
@@ -26,14 +26,26 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [regPassword2, setRegPassword2] = useState("");
+  const [signInCooldown, setSignInCooldown] = useState(0);
+
+  useEffect(() => {
+    if (signInCooldown <= 0) return;
+    const t = setTimeout(() => setSignInCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [signInCooldown]);
 
   const handleSignIn = async () => {
+    if (signInCooldown > 0) {
+      toast(`Please wait ${signInCooldown}s before signing in again.`, true);
+      return;
+    }
     const norm = normalizeEmail(email);
     const pw = password.trim();
     if (!norm || !pw) {
       toast("Enter your email and password.", true);
       return;
     }
+    setSignInCooldown(10);
     const club = clubs.find((c) => c.account.application.adviserEmail === norm);
     if (!club) {
       toast("No club found with that email.", true);
@@ -171,8 +183,9 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                 onClick={() => runSignIn()}
                 loading={signingIn}
                 loadingText="Signing in…"
+                disabled={signInCooldown > 0}
               >
-                Sign in
+                {signInCooldown > 0 ? `Wait ${signInCooldown}s…` : "Sign in"}
               </LoadingButton>
             </>
           ) : (

@@ -98,12 +98,17 @@ function RegistrarConsoleInner() {
   );
 
   const handleLogin = async () => {
+    if (signInCooldown > 0) {
+      toast(`Please wait ${signInCooldown}s before signing in again.`, true);
+      return;
+    }
     const user = authUser.trim().toLowerCase();
     const pass = authPass.trim();
     if (!user || !pass) {
       toast("Enter your username and password.", true);
       return;
     }
+    setSignInCooldown(10);
     const expectedUser = (state.auth.username || DEFAULT_ADMIN_USERNAME).toLowerCase();
     const h = await sha256Hex(pass);
     if (user === expectedUser && h === state.auth.passwordHash) {
@@ -119,6 +124,13 @@ function RegistrarConsoleInner() {
   };
 
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [signInCooldown, setSignInCooldown] = useState(0);
+
+  useEffect(() => {
+    if (signInCooldown <= 0) return;
+    const t = setTimeout(() => setSignInCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [signInCooldown]);
 
   const handleLogout = () => {
     setConfirmLogout(true);
@@ -340,8 +352,9 @@ function RegistrarConsoleInner() {
                 onClick={() => runLogin()}
                 loading={loggingIn}
                 loadingText="Signing in…"
+                disabled={signInCooldown > 0}
               >
-                Sign in
+                {signInCooldown > 0 ? `Wait ${signInCooldown}s…` : "Sign in"}
               </LoadingButton>
             </div>
             <Link href="/events" className="reset-link" style={{ textDecoration: "none" }}>

@@ -275,7 +275,8 @@ export function CampusEventsBoard({
   const [aPhotos, setAPhotos] = useState<string[]>([]);
   const [aCollabs, setACollabs] = useState<Collaborator[]>([]);
 
-  // --- Lightbox state ---
+  // --- Detail modal & Lightbox state ---
+  const [detailItem, setDetailItem] = useState<FeedEntry | null>(null);
   const [lightbox, setLightbox] = useState<{
     photos: string[];
     index: number;
@@ -1241,6 +1242,13 @@ export function CampusEventsBoard({
                         </span>
 
                         <div className="eb-card-actions">
+                          <button
+                            type="button"
+                            className="btn ghost small"
+                            onClick={() => setDetailItem(item)}
+                          >
+                            Details
+                          </button>
                           {item.annRef && viewerRole === "admin" && (
                             <button
                               type="button"
@@ -1316,6 +1324,47 @@ export function CampusEventsBoard({
           </b>
           . Announcements go live immediately on the campus board.
         </p>
+
+        <div
+          style={{
+            background: "rgba(15, 23, 42, 0.55)",
+            border: "1px solid var(--line)",
+            borderRadius: "10px",
+            padding: "10px 12px",
+            marginBottom: "14px",
+            fontSize: "12.5px",
+          }}
+        >
+          <div style={{ fontWeight: 700, marginBottom: "6px", color: "#fbbf24" }}>
+            Announcement Checklist
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 12px", marginBottom: "8px" }}>
+            <span style={{ color: aTitle.trim() ? "#4ade80" : "#f8fafc" }}>
+              {aTitle.trim() ? "✓" : "○"} <b>Headline</b> (Required)
+            </span>
+            <span style={{ color: aBody.trim() ? "#4ade80" : "#f8fafc" }}>
+              {aBody.trim() ? "✓" : "○"} <b>Message</b> (Required)
+            </span>
+            <span style={{ color: aDate ? "#4ade80" : "#f8fafc" }}>
+              {aDate ? "✓" : "○"} <b>Date</b> (Required)
+            </span>
+          </div>
+          <div style={{ color: "var(--muted)", fontSize: "11.5px", lineHeight: 1.5, display: "flex", flexWrap: "wrap", gap: "6px 10px" }}>
+            <span style={{ fontWeight: 700, color: "#cbd5e1" }}>Optional:</span>
+            <span style={{ color: aCategory ? "#4ade80" : "var(--muted)" }}>
+              {aCategory ? "✓" : "○"} Category
+            </span>
+            <span style={{ color: aStart || aEnd ? "#4ade80" : "var(--muted)" }}>
+              {aStart || aEnd ? "✓" : "○"} Time
+            </span>
+            <span style={{ color: aVenue.trim() ? "#4ade80" : "var(--muted)" }}>
+              {aVenue.trim() ? "✓" : "○"} Venue
+            </span>
+            <span style={{ color: aPhotos.length > 0 ? "#4ade80" : "var(--muted)" }}>
+              {aPhotos.length > 0 ? "✓" : "○"} Photos
+            </span>
+          </div>
+        </div>
 
         <div className="field">
           <label htmlFor="annTitle">Headline *</label>
@@ -1577,6 +1626,94 @@ export function CampusEventsBoard({
         onConfirm={confirmDeleteAnn}
         onCancel={() => setPendingDeleteAnn(null)}
       />
+      <Modal open={Boolean(detailItem)} onClose={() => setDetailItem(null)}>
+        {detailItem && (
+          <div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "8px" }}>
+              <span className="pill approved">
+                {detailItem.kind === "announcement" ? "Announcement" : "Campus Event"}
+              </span>
+              {detailItem.category && (
+                <span className="pill">{detailItem.category}</span>
+              )}
+              {detailItem.eventRef && (
+                <span className="pill">{eventStatusAuto(detailItem.eventRef)}</span>
+              )}
+            </div>
+            <h2 style={{ marginBottom: "4px" }}>{detailItem.title}</h2>
+            <p className="card-sub" style={{ marginTop: 0 }}>
+              {detailItem.authorName}
+              {detailItem.collaborators.length > 0 &&
+                ` · with ${detailItem.collaborators.map((c) => c.clubName).join(", ")}`}
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "14px" }}>
+              {detailItem.date && (
+                <span className="eb-meta-chip">&#128197; {fmtDate(detailItem.date)}</span>
+              )}
+              {(detailItem.startTime || detailItem.endTime) && (
+                <span className="eb-meta-chip">
+                  &#128339;{" "}
+                  {detailItem.startTime && detailItem.endTime
+                    ? `${detailItem.startTime} – ${detailItem.endTime}`
+                    : detailItem.startTime || detailItem.endTime}
+                </span>
+              )}
+              {detailItem.venue && (
+                <span className="eb-meta-chip">&#128205; {detailItem.venue}</span>
+              )}
+              {detailItem.targetParticipants && (
+                <span className="eb-meta-chip">&#128101; {detailItem.targetParticipants} target</span>
+              )}
+            </div>
+            <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, marginBottom: "16px" }}>
+              {detailItem.body || "No additional details provided."}
+            </p>
+            {detailItem.photos.length > 0 && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+                  gap: "10px",
+                  marginBottom: "16px",
+                }}
+              >
+                {detailItem.photos.map((src, idx) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={idx}
+                    src={src}
+                    alt={`${detailItem.title} photo ${idx + 1}`}
+                    style={{
+                      width: "100%",
+                      height: "120px",
+                      objectFit: "cover",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      border: "1px solid var(--line)",
+                    }}
+                    onClick={() =>
+                      setLightbox({
+                        photos: detailItem.photos,
+                        index: idx,
+                        title: detailItem.title,
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => setDetailItem(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   );
 
