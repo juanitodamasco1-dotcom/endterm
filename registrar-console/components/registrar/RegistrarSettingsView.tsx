@@ -7,12 +7,10 @@ import { useToast } from "@/components/ToastProvider";
 
 interface RegistrarSettingsViewProps {
   onChangePassword: (newHash: string) => void;
-  onResetAll: () => void;
 }
 
 export function RegistrarSettingsView({
   onChangePassword,
-  onResetAll,
 }: RegistrarSettingsViewProps) {
   const { toast } = useToast();
   const [p1, setP1] = useState("");
@@ -36,20 +34,7 @@ export function RegistrarSettingsView({
     toast("Password updated.");
   };
 
-  const handleReset = () => {
-    if (
-      !confirm(
-        "This permanently erases all registrar data and the admin password for this console. Continue?"
-      )
-    ) {
-      return;
-    }
-    onResetAll();
-    toast("Console data cleared.");
-  };
-
   const [runUpdatePass, updatingPass] = useAsyncAction(handleUpdatePass, 450);
-  const [runReset, resetting] = useAsyncAction(handleReset, 400);
 
   return (
     <>
@@ -90,25 +75,6 @@ export function RegistrarSettingsView({
           loadingText="Updating…"
         >
           Update password
-        </LoadingButton>
-      </div>
-
-      <div className="card" style={{ maxWidth: "480px", marginTop: "16px" }}>
-        <h3 className="card-title" style={{ fontSize: "14px" }}>
-          Clear console data
-        </h3>
-        <p className="card-sub">
-          Permanently erases the records, admin password and settings stored by
-          this console in this browser. Club-submitted data in the shared store
-          is not affected.
-        </p>
-        <LoadingButton
-          className="btn danger"
-          onClick={() => runReset()}
-          loading={resetting}
-          loadingText="Clearing…"
-        >
-          Clear all data
         </LoadingButton>
       </div>
     </>
