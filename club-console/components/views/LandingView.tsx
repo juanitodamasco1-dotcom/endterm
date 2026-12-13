@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { readChallengeDraft } from "@/lib/challengeDraft";
 import { PasswordInput } from "@/components/PasswordInput";
 import { CATEGORIES, LOGO_SRC } from "@/lib/constants";
 import { isEmail, normalizeEmail, sha256Hex } from "@/lib/utils";
@@ -19,16 +20,17 @@ interface LandingViewProps {
 
 export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   const { toast } = useToast();
-  const [tab, setTab] = useState<"signin" | "register">("signin");
+  const [draft] = useState(() => readChallengeDraft("club-email-challenge"));
+  const [tab, setTab] = useState<"signin" | "register">(draft?.tab || "signin");
 
   // Sign-in state
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(draft?.email || "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const mail = process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true";
-  const [reset, setReset] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [reset, setReset] = useState(draft?.reset || false);
+  const [pending, setPending] = useState(!!draft);
   const [code, setCode] = useState("");
 
   async function verify(action: "register" | "login" | "reset", address: string, pw: string) {
@@ -39,6 +41,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       });
       const body = await response.json();
       if (!response.ok) {
+        if (response.status === 429) setPending(true);
         toast(body.error || "Request failed.", true);
         return false;
       }
@@ -61,12 +64,13 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       }
       return true;
     } catch {
-      toast("Email service unavailable. Please try again.", true);
+      setPending(true);
+      toast("Connection interrupted. If a code arrived, enter it and retry with the same password.", true);
       return false;
     }
   }
 
-  const [regEmail, setRegEmail] = useState("");
+  const [regEmail, setRegEmail] = useState(draft?.email || "");
 
   const codeField = pending && (
     <div className="field">
@@ -84,6 +88,20 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   // Register state
   const [regPassword, setRegPassword] = useState("");
   const [regPassword2, setRegPassword2] = useState("");
+  // Preserve the challenge step across a refresh, never its password or code.
+  const challengeStarted = useRef(draft?.started || 0);
+  useEffect(() => {
+    try {
+      if (pending) {
+        if (!challengeStarted.current) challengeStarted.current = Date.now();
+        sessionStorage.setItem("club-email-challenge", JSON.stringify({ email: tab === "register" ? regEmail : email, tab, reset, started: challengeStarted.current }));
+      } else {
+        sessionStorage.removeItem("club-email-challenge");
+        challengeStarted.current = 0;
+      }
+    } catch { /* Passwords remain in memory only. */ }
+  }, [pending, tab, reset, email, regEmail]);
+
   const [signInCooldown, setSignInCooldown] = useState(0);
 
   useEffect(() => {

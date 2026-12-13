@@ -1,3 +1,4 @@
+import { RecoveryStatus } from "@/components/RecoveryStatus";
 import type { Metadata, Viewport } from "next";
 import { Fraunces, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./club.css";
@@ -40,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${fraunces.variable} ${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
-      <body>{children}</body>
+      <body>{children}<RecoveryStatus /></body>
     </html>
   );
 }

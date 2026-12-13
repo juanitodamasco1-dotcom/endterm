@@ -71,9 +71,10 @@ function ClubConsoleInner() {
       try {
         const response = await fetch("/api/email", { cache: "no-store", signal: controller.signal });
         const body = await response.json();
-        if (!controller.signal.aborted) setSessionEmail(body.email || null);
+        if (!controller.signal.aborted && response.ok) setSessionEmail(body.email || null);
+        else if ([401, 403].includes(response.status)) expire();
       } catch {
-        if (!controller.signal.aborted) expire();
+        // Keep the current UI session during a temporary network outage.
       }
     };
     void refresh();

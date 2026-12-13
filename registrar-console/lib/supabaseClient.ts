@@ -14,9 +14,10 @@ export function getSupabaseClient(): SupabaseClient | null {
     global: {
       fetch: async (input, init) => {
         const request = new Request(input, init);
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
         const url = new URL(request.url);
         if (window.location.pathname.startsWith("/events") || !url.pathname.startsWith("/rest/v1/")) {
-          return fetch(request);
+          return fetch(request, { signal });
         }
         const headers = new Headers();
         for (const name of ["content-type", "accept", "prefer", "range", "range-unit"]) {
@@ -25,10 +26,10 @@ export function getSupabaseClient(): SupabaseClient | null {
         }
         headers.set("x-registrar-request", "1");
         const response = await fetch("/api/records/" + url.pathname.slice(9) + url.search, {
-          method: request.method, headers, signal: request.signal,
+          method: request.method, headers, signal,
           body: request.body ? await request.text() : undefined,
         });
-        if ([401, 403, 503].includes(response.status)) {
+        if ([401, 403].includes(response.status)) {
           window.dispatchEvent(new Event("registrar-access-denied"));
         }
         return response;

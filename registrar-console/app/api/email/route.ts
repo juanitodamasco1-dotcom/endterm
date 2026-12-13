@@ -1,15 +1,8 @@
-import { accountRequest, logout, sessionEmail, enabled } from "@/lib/email";
-
-export async function POST(request: Request) {
-  return accountRequest(request, "staff");
+// Staff credentials and recovery belong to JDJS, never the local admin_accounts table.
+export async function POST() {
+  return Response.json({ error: "Use JDJS to manage your admin account and password." }, { status: 403 });
 }
-
 export async function GET() {
-  return Response.json({ email: enabled ? await sessionEmail("staff") : null }, {
-    headers: { "Cache-Control": "private, no-store" },
-  });
+  return Response.json({ email: null }, { headers: { "Cache-Control": "private, no-store" } });
 }
-
-export async function DELETE() {
-  return logout("staff");
-}
+export async function DELETE() { return new Response(null, { status: 204 }); }

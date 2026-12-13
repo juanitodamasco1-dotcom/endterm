@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { readChallengeDraft } from "@/lib/challengeDraft";
 import { PasswordInput } from "@/components/PasswordInput";
 
 import { LOGO_SRC } from "@/lib/constants";
@@ -14,7 +15,7 @@ import {
 } from "@/lib/registrarStore";
 import { Store } from "@/lib/store";
 import { Announcement, Club } from "@/types/club";
-import { sha256Hex, uid } from "@/lib/utils";
+import { uid } from "@/lib/utils";
 import {
   RegistrarApplication,
   RegistrarClub,
@@ -39,7 +40,6 @@ import { RegistrarEventAppsView } from "@/components/registrar/RegistrarEventApp
 import { RegistrarCalendarView } from "@/components/registrar/RegistrarCalendarView";
 import { RegistrarReportsView } from "@/components/registrar/RegistrarReportsView";
 import { RegistrarLogsView } from "@/components/registrar/RegistrarLogsView";
-import { RegistrarSettingsView } from "@/components/registrar/RegistrarSettingsView";
 import { recordAuditLog } from "@/lib/auditLog";
 
 const emptySubscribe = () => () => {};
@@ -64,6 +64,7 @@ function userIsBusy(): boolean {
 
 function RegistrarConsoleInner() {
   const { toast } = useToast();
+  const [draft] = useState(() => readChallengeDraft("jdjs-email-challenge"));
   const ready = useIsClient();
   const booted = useMinDelay(500);
   const [state, setState] = useState<RegistrarState>(() =>
@@ -78,13 +79,11 @@ function RegistrarConsoleInner() {
   const [route, setRoute] = useState<RegistrarRouteId>("dashboard");
 
   // Auth gate inputs
-  const mail = process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true";
-  const [pendingCode, setPendingCode] = useState(false);
+  const [pendingCode, setPendingCode] = useState(!!draft);
   const [code, setCode] = useState("");
-  const [reset, setReset] = useState(false);
-  const [mode, setMode] = useState<"loading" | "local" | "staff" | "jdjs">("loading");
+  const [mode, setMode] = useState<"loading" | "jdjs">("loading");
   const [admin, setAdmin] = useState<{ id: string; username: string; expires: number } | null>(null);
-  const signedIn = mode === "local" ? state.auth.loggedIn : !!admin;
+  const signedIn = !!admin;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -93,11 +92,7 @@ function RegistrarConsoleInner() {
         const response = await fetch("/api/auth/session", { cache: "no-store", signal: controller.signal });
         const body = await response.json();
         if (controller.signal.aborted) return;
-        if (!mail && response.ok && body.mode === "local") {
-          setMode("local");
-          return;
-        }
-        setMode(body.mode === "staff" ? "staff" : "jdjs");
+        setMode("jdjs");
         if (response.ok && body.id && body.expires > Date.now()) setAdmin(body);
         else if (!response.ok && response.status !== 401) toast(body.error || "Sign in again.", true);
       } catch {
@@ -109,7 +104,7 @@ function RegistrarConsoleInner() {
     }
     void restore();
     return () => controller.abort();
-  }, [toast, mail]);
+  }, [toast]);
 
   useEffect(() => {
     if (!admin) return;
@@ -123,9 +118,10 @@ function RegistrarConsoleInner() {
     const recheck = async () => {
       try {
         const response = await fetch("/api/auth/session", { cache: "no-store", signal: controller.signal });
-        if (!response.ok || (await response.json()).id !== admin.id) expire();
+        if ([401, 403].includes(response.status)) expire();
+        else if (response.ok && (await response.json()).id !== admin.id) expire();
       } catch {
-        if (!controller.signal.aborted) expire();
+        // A connection failure does not invalidate the existing session.
       }
     };
     window.addEventListener("focus", recheck);
@@ -138,8 +134,22 @@ function RegistrarConsoleInner() {
     };
   }, [admin, toast]);
 
-  const [authUser, setAuthUser] = useState("");
+  const [authUser, setAuthUser] = useState(draft?.email || "");
   const [authPass, setAuthPass] = useState("");
+
+  // Preserve the challenge step across a refresh, never its password or code.
+  const challengeStarted = useRef(draft?.started || 0);
+  useEffect(() => {
+    try {
+      if (pendingCode) {
+        if (!challengeStarted.current) challengeStarted.current = Date.now();
+        sessionStorage.setItem("jdjs-email-challenge", JSON.stringify({ email: authUser, started: challengeStarted.current }));
+      } else {
+        sessionStorage.removeItem("jdjs-email-challenge");
+        challengeStarted.current = 0;
+      }
+    } catch { /* Passwords remain in memory only. */ }
+  }, [pendingCode, authUser]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -163,10 +173,6 @@ function RegistrarConsoleInner() {
   const adminActor = admin?.id || state.auth.username || DEFAULT_ADMIN_USERNAME;
 
   const handleLogin = async () => {
-    if (reset && !mail) {
-      toast("Password recovery is being set up. Please contact your administrator for help.", true);
-      return;
-    }
     const user = authUser.trim().toLowerCase();
     if (signInCooldown > 0) {
       const msg = `Please wait ${signInCooldown}s before signing in again.`;
@@ -184,29 +190,20 @@ function RegistrarConsoleInner() {
       });
       return;
     }
-    if (mode === "jdjs" || mode === "staff") {
-      if (!user || (!authPass && !reset)) return toast("Enter your email and password.", true);
+    if (mode === "jdjs") {
+      if (!user || !authPass) return toast("Enter your email and password.", true);
       setSignInCooldown(10);
       try {
-        const response = await fetch(reset ? "/api/email" : "/api/auth/login", {
+        const response = await fetch("/api/auth/login", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: user, password: authPass, action: reset ? "reset" : "login", code: pendingCode ? code : "" }),
+          body: JSON.stringify({ email: user, password: authPass, code: pendingCode ? code : "" }),
         });
         const body = await response.json();
-        if (body.pending) {
+        if (body.pending || response.status === 429) {
           setPendingCode(true);
           setSignInCooldown(0);
           setCode("");
           toast("Check your email for a six-digit code. It expires in 10 minutes.");
-          return;
-        }
-        if (body.reset) {
-          setReset(false);
-          setPendingCode(false);
-          setAuthPass("");
-          setCode("");
-          setSignInCooldown(0);
-          toast("Password reset. Sign in with your new password.");
           return;
         }
         if (!response.ok || !body.id || !Number.isFinite(body.expires)) {
@@ -223,50 +220,12 @@ function RegistrarConsoleInner() {
           summary: "Administrator signed in.", details: {},
         });
       } catch {
-        toast("Sign-in unavailable. Please try again.", true);
+        setPendingCode(true);
+        toast("Connection interrupted. If a code arrived, enter it and retry with the same password.", true);
       }
       return;
     }
-    const pass = authPass.trim();
-    if (!user || !pass) {
-      toast("Enter your username and password.", true);
-      return;
-    }
-    setSignInCooldown(10);
-    const expectedUser = (state.auth.username || DEFAULT_ADMIN_USERNAME).toLowerCase();
-    const h = await sha256Hex(pass);
-    if (user === expectedUser && h === state.auth.passwordHash) {
-      const next: RegistrarState = {
-        ...state,
-        auth: { ...state.auth, loggedIn: true },
-      };
-      setAuthPass("");
-      persistAndSync(next);
-      void recordAuditLog({
-        actor: user,
-        actorRole: "registrar",
-        console: "Registrar Console",
-        action: "LOGIN_SUCCESS",
-        targetType: "session",
-        result: "success",
-        summary: `Registrar "${user}" signed in.`,
-        details: { username: user },
-      });
-    } else {
-      const reason = user !== expectedUser ? "unknown user" : "wrong password";
-      toast("Incorrect username or password.", true);
-      void recordAuditLog({
-        actor: user,
-        actorRole: "registrar",
-        console: "Registrar Console",
-        action: "LOGIN_FAILED",
-        targetType: "session",
-        result: "failed",
-        reason,
-        summary: `Failed registrar sign-in for "${user}" (${reason}).`,
-        details: { username: user },
-      });
-    }
+
   };
 
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -561,10 +520,10 @@ function RegistrarConsoleInner() {
                 For registrar and student-affairs staff only.
               </p>
               <div className="field">
-                <label htmlFor="authUser">{mode === "jdjs" ? "JDJS email" : "Email or Username"}</label>
+                <label htmlFor="authUser">JDJS email</label>
                 <input
                   id="authUser" disabled={pendingCode}
-                  type={mode === "jdjs" ? "email" : "text"}
+                  type="email"
                   autoComplete="email"
                   placeholder="admin@jdjs.edu"
                   value={authUser}
@@ -572,10 +531,10 @@ function RegistrarConsoleInner() {
                 />
               </div>
               <div className="field">
-                <label htmlFor="authPass">{reset ? "New password" : "Password"}</label>
+                <label htmlFor="authPass">Password</label>
                 <PasswordInput
                   id="authPass"
-                  autoComplete={reset ? "new-password" : "current-password"}
+                  autoComplete="current-password"
                   value={authPass}
                   onChange={(e) => setAuthPass(e.target.value)}
                   onKeyDown={(e) => {
@@ -583,9 +542,6 @@ function RegistrarConsoleInner() {
                   }}
                 />
               </div>
-              {reset && !mail && <p role="status">
-                Password recovery is being set up. Please contact your administrator for help.
-              </p>}
               {pendingCode && <div className="field">
                 <label htmlFor="staffCode">Six-digit code sent by email</label>
                 <input id="staffCode" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
@@ -600,14 +556,11 @@ function RegistrarConsoleInner() {
                 onClick={() => runLogin()}
                 loading={loggingIn}
                 loadingText="Signing in…"
-                disabled={signInCooldown > 0 || (reset && !mail)}
+                disabled={signInCooldown > 0}
               >
-                {signInCooldown > 0 ? `Wait ${signInCooldown}s…` : reset ? (pendingCode ? "Reset password" : "Send reset code") : pendingCode ? "Verify and sign in" : "Sign in"}
+                {signInCooldown > 0 ? `Wait ${signInCooldown}s…` : pendingCode ? "Verify and sign in" : "Sign in"}
               </LoadingButton>
               {mode === "jdjs" && <a className="reset-link" href="/api/auth/recovery">Forgot password?</a>}
-              {mode !== "jdjs" && <button type="button" className="reset-link" style={{ width: "100%" }} onClick={() => {
-                setReset(!reset); setPendingCode(false); setCode(""); setAuthPass("");
-              }}>{reset ? "Back to sign in" : "Forgot password?"}</button>}
             </div>
             <Link href="/events" className="reset-link" style={{ textDecoration: "none" }}>
               Browse Campus Events &amp; Announcements &rarr;
@@ -708,27 +661,7 @@ function RegistrarConsoleInner() {
         {route === "reports" && <RegistrarReportsView state={state} />}
         {route === "logs" && <RegistrarLogsView />}
         {route === "settings" && admin && (
-          <div className="card">Signed in as {admin.username}. {mode === "jdjs" ? "Manage your password in JDJS." : "Use Forgot password on the sign-in screen to change your password."}</div>
-        )}
-        {route === "settings" && !admin && (
-          <RegistrarSettingsView
-            onChangePassword={(passwordHash) => {
-              persistAndSync({
-                ...state,
-                auth: { ...state.auth, passwordHash },
-              });
-              void recordAuditLog({
-                actor: adminActor,
-                actorRole: "registrar",
-                console: "Registrar Console",
-                action: "PASSWORD_CHANGED",
-                targetType: "settings",
-                result: "success",
-                summary: `Registrar "${adminActor}" changed their password.`,
-                details: {},
-              });
-            }}
-          />
+          <div className="card">Signed in as {admin.username}. Manage your password in JDJS.</div>
         )}
         </div>
       </main>

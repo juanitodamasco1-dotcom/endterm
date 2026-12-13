@@ -1,4 +1,4 @@
-import { enabled, sessionEmail } from "@/lib/email";
+import { enabled } from "@/lib/email";
 import { writeRecords } from "@/lib/mailRecords";
 import { verifyAdmin } from "@/lib/jdjsAuth";
 import { TABLES } from "@/lib/tables";
@@ -11,13 +11,8 @@ async function records(request: Request) {
   if (!resources.has(resource) || request.headers.get("x-registrar-request") !== "1") {
     return new Response(null, { status: 400 });
   }
-  if (process.env.JDJS_BASE_URL) {
-    const admin = await verifyAdmin();
-    if (admin instanceof Response) return admin;
-  }
-  if (enabled && !process.env.JDJS_BASE_URL && !await sessionEmail("staff")) {
-    return new Response(null, { status: 401 });
-  }
+  const admin = await verifyAdmin();
+  if (admin instanceof Response) return admin;
   if (enabled && request.method !== "GET" && (resource === "clubs" || resource === "club_events")) {
     return writeRecords(request, resource);
   }

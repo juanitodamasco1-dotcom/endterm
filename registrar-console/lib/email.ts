@@ -51,8 +51,9 @@ export async function sessionEmail(kind: Account) {
   const token = (await cookies()).get(kind + "_mail_session")?.value;
   const db = getSupabaseAdmin();
   if (!token || !db) return null;
-  const { data } = await db.from("email_sessions").select("email").eq("id", hash(token))
+  const { data, error } = await db.from("email_sessions").select("email").eq("id", hash(token))
     .eq("kind", kind).gt("expires_at", new Date().toISOString()).maybeSingle();
+  if (error) throw new Error("Session storage unavailable");
   return data?.email as string | undefined;
 }
 
@@ -68,7 +69,31 @@ export async function logout(kind: Account) {
   return new Response(null, { status: 204 });
 }
 
-export async function challenge(email: string, action: string, code: unknown, credential = "", recipient = email) {
+function completed(email: string, action: string, token: string) {
+  if (action === "jdjs.login") return null;
+  if (action.endsWith(".reset")) {
+    scheduleDelivery();
+    return NextResponse.json({ reset: true }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+  const result = NextResponse.json({ id: email, username: email, expires: Date.now() + 43200000 },
+    { headers: { "Cache-Control": "private, no-store" } });
+  result.cookies.set(action.split(".")[0] + "_mail_session", token, {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 43200,
+  });
+  return result;
+}
+
+async function sessionExists(id: string) {
+  const { data } = await getSupabaseAdmin()!.from("email_sessions").select("id").eq("id", id)
+    .gt("expires_at", new Date().toISOString()).maybeSingle();
+  return !!data;
+}
+
+function retryToken(values: unknown[]) {
+  return createHmac("sha256", process.env.EMAIL_CODE_SECRET!).update(JSON.stringify(values)).digest("hex");
+}
+
+export async function challenge(email: string, action: string, code: unknown, credential = "", recipient = email, retry?: string) {
   const db = getSupabaseAdmin();
   const secret = process.env.EMAIL_CODE_SECRET;
   if (!db || !secret || secret.length < 32) return failure();
@@ -82,23 +107,20 @@ export async function challenge(email: string, action: string, code: unknown, cr
     if (error) return failure();
     if (!data) return failure(429);
     const kind = action.endsWith(".reset") ? "reset" : action.endsWith(".register") ? "verification" : "otp";
-    await sendNotice(recipient, { kind, code: value });
+    try {
+      await sendNotice(recipient, { kind, code: value });
+    } catch {
+      // Only remove this attempt, so a newer challenge cannot be accidentally erased.
+      await db.from("email_codes").delete().eq("email", email).eq("purpose", action).eq("digest", proof);
+      return failure();
+    }
     return NextResponse.json({ pending: true });
   }
-  const token = randomBytes(32).toString("hex");
-  const { data, error } = await db.rpc("confirm_email_code", { ...params, credential, session_key: hash(token) });
+  const token = retry || retryToken([email, action, proof]);
+  const { data, error } = await db.rpc("confirm_email_code_retry", { ...params, credential, session_key: hash(token) });
   if (error) return failure();
   if (!data) return failure(401);
-  if (action === "jdjs.login") return null;
-  if (action.endsWith(".reset")) {
-    scheduleDelivery();
-    return NextResponse.json({ reset: true });
-  }
-  const result = NextResponse.json({ id: email, username: email, expires: Date.now() + 43200000 });
-  result.cookies.set(action.split(".")[0] + "_mail_session", token, {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 43200,
-  });
-  return result;
+  return completed(email, action, token);
 }
 
 export async function accountRequest(request: Request, kind: Account) {
@@ -115,6 +137,23 @@ export async function accountRequest(request: Request, kind: Account) {
         !["register", "login", "reset", "change"].includes(action) || (kind === "staff" && action === "register")) return failure(400);
     const pw = typeof password === "string" ? password.trim() : "";
     if ((action !== "reset" || code) && (!pw || pw.length > 1024 || (action !== "login" && pw.length < 6))) return failure(400);
+    // Bind recovery to the exact original code and credentials without storing either.
+    // This check must precede account-exists and current-session checks: a successful
+    // registration creates the account and a successful reset revokes that session.
+    const purpose = kind + "." + (action === "change" ? "reset" : action);
+    const retry = code && typeof code === "string" && /^\d{6}$/.test(code) &&
+      process.env.EMAIL_CODE_SECRET?.length && process.env.EMAIL_CODE_SECRET.length >= 32
+      ? retryToken([email, action, code, pw, typeof currentPassword === "string" ? currentPassword.trim() : ""])
+      : undefined;
+    if (retry) {
+      const { data: receipt, error: receiptError } = await db.from("email_receipts")
+        .select("id").eq("id", hash(retry)).eq("email", email).eq("purpose", purpose)
+        .gt("expires_at", new Date().toISOString()).maybeSingle();
+      if (receiptError) return failure();
+      if (receipt && (purpose.endsWith(".reset") || await sessionExists(hash(retry)))) {
+        return completed(email, purpose, retry) ?? failure();
+      }
+    }
     if (action === "change" && (kind !== "club" || await sessionEmail("club") !== email ||
         typeof currentPassword !== "string" || !currentPassword.trim() || currentPassword.length > 1024)) return failure(401);
     const club = kind === "club";
@@ -137,7 +176,7 @@ export async function accountRequest(request: Request, kind: Account) {
       const salt = randomBytes(16).toString("hex");
       credential = "scrypt$" + salt + "$" + (await derive(pw, salt, 64) as Buffer).toString("hex");
     }
-    return await challenge(email, kind + "." + (action === "change" ? "reset" : action), code, credential, recipient) ?? failure();
+    return await challenge(email, kind + "." + (action === "change" ? "reset" : action), code, credential, recipient, retry) ?? failure();
   } catch {
     return failure();
   }

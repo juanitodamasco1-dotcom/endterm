@@ -1,3 +1,4 @@
+import { PendingWrites } from "@/lib/pendingWrites";
 import { SESSION_KEY, STORE_KEY } from "@/lib/constants";
 import { getDefaultAnnouncements } from "@/lib/defaultAnnouncements";
 import { getDefaultClubs } from "@/lib/defaultClubs";
@@ -86,7 +87,10 @@ function writeLocalCache(db: SharedDb, onError?: (msg: string) => void) {
   }
 }
 
-const SAVE_ERROR = "Couldn't save to the database — your last change may be lost.";
+const SAVE_ERROR = "Changes are saved on this browser and waiting to sync. Reconnect or sign in again, then retry.";
+const pending = new PendingWrites<SharedDb>(STORE_KEY + ":pending:",
+  ({ before, after }) => pushChangedRows(before, after));
+
 
 function enqueue(task: () => Promise<void>, onError?: (msg: string) => void) {
   writeCount++;
@@ -102,7 +106,7 @@ function check({ error }: { error: unknown }) {
 
 async function pushChangedRows(prev: SharedDb | null, next: SharedDb) {
   const supabase = getSupabaseClient();
-  if (!supabase) return;
+  if (!supabase) throw new Error("Database unavailable");
 
   const before: TableRows = prev
     ? toRows(prev)
@@ -172,9 +176,11 @@ async function syncFromRemote(): Promise<void> {
     try {
       // Don't read while our own writes are still on their way.
       await writeQueue;
+      try { await pending.flush(); } catch { return; }
+      if (pending.entries().length) return;
       const writesBefore = writeCount;
       const rows = await fetchRows();
-      if (!rows || writeCount !== writesBefore) return;
+      if (!rows || writeCount !== writesBefore || pending.entries().length) return;
 
       const local = readLocalCache();
 
@@ -235,6 +241,11 @@ function ensureRealtime() {
 }
 
 export const Store = {
+  pendingCount() { return pending.entries().length; },
+  async retryPending() {
+    await pending.flush(true);
+    await syncFromRemote();
+  },
   read(): SharedDb {
     const db = readLocalCache();
     if (!lastSnapshot && typeof window !== "undefined") {
@@ -246,11 +257,17 @@ export const Store = {
   write(db: SharedDb, onError?: (msg: string) => void) {
     if (typeof window === "undefined") return;
     const prev = lastSnapshot ?? readLocalCache();
+    const next = structuredClone(db);
+    try {
+      pending.add({ before: structuredClone(prev), after: next });
+    } catch {
+      onError?.("Cannot save recovery data. Free browser storage before trying again.");
+      return;
+    }
     writeLocalCache(db, onError);
     lastSnapshot = structuredClone(db);
     notifyListeners();
-    const next = structuredClone(db);
-    enqueue(() => pushChangedRows(prev, next), onError);
+    enqueue(() => pending.flush(), onError);
   },
 
   update(fn: (db: SharedDb) => void, onError?: (msg: string) => void): SharedDb {
@@ -284,12 +301,14 @@ export const Store = {
     }, 6000);
     window.addEventListener("storage", onStorage);
     window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       listeners.delete(cb);
       clearInterval(poll);
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   },

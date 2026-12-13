@@ -89,7 +89,6 @@ export async function signIn(email: string, password: string, code?: string) {
     const session = {
       user_id: admin.id, access_token: accessToken, expires_at: new Date(expires).toISOString(),
     };
-    await endSession();
     const id = randomBytes(32).toString("hex");
     const key = digest(id);
     const table = sessionTable();
@@ -100,6 +99,8 @@ export async function signIn(email: string, password: string, code?: string) {
       local.set(key, session);
       setTimeout(() => local.delete(key), expiresIn * 1000).unref();
     }
+    // Keep an existing session usable until replacement storage has succeeded.
+    await endSession();
     const result = NextResponse.json({ username: admin.displayName, id: admin.id, expires },
       { headers: { "Cache-Control": "private, no-store" } });
     result.cookies.set(sessionCookie, id, { ...cookieOptions, expires: new Date(expires) });

@@ -1,26 +1,17 @@
-import { enabled, sessionEmail } from "@/lib/email";
 import { NextResponse } from "next/server";
 import { verifyAdmin } from "@/lib/jdjsAuth";
-import { readCookieSession } from "@/lib/serverAuth";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
 const STORE_ROW_ID = "main";
 
 async function authorize() {
-  if (process.env.JDJS_BASE_URL) {
-    const admin = await verifyAdmin();
-    return admin instanceof Response ? admin : null;
-  }
-  if (enabled) return await sessionEmail("staff") ? null : new Response(null, { status: 401 });
-  const session = await readCookieSession("registrar_session");
-  return session?.role === "registrar" ? null : NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const admin = await verifyAdmin();
+  return admin instanceof Response ? admin : null;
 }
 
 export async function GET() {
-  if (enabled || process.env.JDJS_BASE_URL) {
-    const error = await authorize();
-    if (error) return error;
-  }
+  const denied = await authorize();
+  if (denied) return denied;
   const admin = getSupabaseAdmin();
   if (!admin) {
     return NextResponse.json({ store: null, mode: "local" });
