@@ -1,21 +1,17 @@
-# SMTP foundation
+# Automatic email for both consoles
 
-This branch adds server-only mail transport and templates, not active notification triggers or account recovery.
+## Enable delivery
 
-In each console run `npm install nodemailer server-only` and `npm install -D @types/nodemailer`, then commit the updated package manifest and lockfile.
+1. Configure both consoles against the same Club Supabase database. Use the app-specific .env.example files. Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and server-only SUPABASE_SERVICE_ROLE_KEY. For JDJS sign-in also configure JDJS_BASE_URL and apply 03_jdjs_sessions.sql.
+2. Set SMTP_HOST, SMTP_PORT, SMTP_SECURE=true, SMTP_USER and SMTP_PASS in both servers. Use a TLS SMTP endpoint such as port 465. SMTP_USER must be the sender email. Set REGISTRAR_EMAIL to the staff review inbox. Generate a random EMAIL_CODE_SECRET of at least 32 characters and a separate CRON_SECRET. Keep secrets on the servers.
+3. For standalone Registrar authentication, provision an admin_accounts row with a lowercase email username. To use an existing non-email username, set REGISTRAR_USERNAME in both apps to that username and REGISTRAR_EMAIL to its verified inbox. The standalone reset screen can initialize a new password for an existing account. JDJS staff use the portal's own recovery page. Set JDJS_RECOVERY_URL to its HTTPS address, otherwise the link opens the portal home page.
+4. Coordinate the database migration and both app releases. Apply supabase/04_email.sql after 01_move_to_tables.sql. It revokes browser access to legacy password functions and direct club and event writes. Set NEXT_PUBLIC_EMAIL_ENABLED=true in **both** apps before building and at runtime. Older builds cannot write these tables after migration.
+5. Schedule an authenticated GET to /api/email/deliver on one of the consoles every five minutes with an Authorization header containing Bearer followed by a space and CRON_SECRET. Each run processes up to ten queued messages. Both apps deliver immediately after writes. The schedule handles leftover messages and retries during idle periods.
 
-Configure each application's ignored `.env.local` (or hosting environment):
+## Account and notification behavior
 
-```env
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=465
-SMTP_SECURE=true
-SMTP_USER=your_sender@gmail.com
-SMTP_PASS=your_new_app_password
-```
+Club registration verifies the adviser inbox before creating the account. Keep the verified email when submitting the application. Sign-in requires the password and an emailed code. Reset codes authorize a new password and invalidate existing email sessions. Codes expire after ten minutes, allow five attempts and have a 60-second resend interval. Existing SHA-256 password records continue to work. Newly registered and reset passwords use scrypt.
 
-Never commit actual credentials. Rotate any previously shared app password.
+Club and event submissions send receipts and notify the registrar inbox. Decisions, revision requests, suspensions and reinstatements notify the adviser. Repeated saves of the same status do not enqueue another decision. Standalone resets send a confirmation. Database-backed sessions expire after 12 hours. JDJS controls its own session lifetime.
 
-Before enabling delivery: implement server-verified registrar and adviser sessions and database authorization; derive recipients and decisions from committed database records; use a durable notification outbox with retry and deduplication. Do not expose a public arbitrary-recipient mail endpoint.
-
-Password reset and email verification require server-side challenge storage, expiration, single-use atomic consumption, rate limits and attempt limits. Integrate with the existing password RPCs only after reviewing their SQL and permissions. Prefer managed authentication. No live email or build test has been performed.
+Inspect email_queue for delivery status. Rows with sent_at empty and attempts at eight require operator review. After correcting SMTP configuration, reset attempts to zero and available_at to now() only for the affected unsent rows. Delivery is at least once. A crash after SMTP acceptance can cause a duplicate. Codes are sent directly and never stored in the delivery queue.

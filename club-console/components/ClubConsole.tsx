@@ -55,10 +55,36 @@ function ClubConsoleInner() {
   const [announcements, setAnnouncements] = useState<Announcement[]>(
     () => Store.read().announcements || []
   );
-  const [sessionEmail, setSessionEmail] = useState<string | null>(() =>
-    readSessionEmail()
-  );
   const [showAuth, setShowAuth] = useState(false);
+  const [sessionEmail, setSessionEmail] = useState<string | null>(() =>
+    process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true" ? null : readSessionEmail()
+  );
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_EMAIL_ENABLED !== "true") return;
+    const controller = new AbortController();
+    const expire = () => {
+      writeSessionEmail(null);
+      setSessionEmail(null);
+      setShowAuth(true);
+    };
+    const refresh = async () => {
+      try {
+        const response = await fetch("/api/email", { cache: "no-store", signal: controller.signal });
+        const body = await response.json();
+        if (!controller.signal.aborted) setSessionEmail(body.email || null);
+      } catch {
+        if (!controller.signal.aborted) expire();
+      }
+    };
+    void refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("club-session-ended", expire);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("club-session-ended", expire);
+    };
+  }, []);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [route, setRoute] = useState<RouteId>("overview");
 
@@ -91,7 +117,11 @@ function ClubConsoleInner() {
     setConfirmLogout(true);
   }, []);
 
-  const performLogout = useCallback(() => {
+  const performLogout = useCallback(async () => {
+    if (process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true") {
+      const response = await fetch("/api/email", { method: "DELETE" }).catch(() => null);
+      if (!response?.ok) return toast("Sign-out failed. Try again.", true);
+    }
     const email = sessionEmail || "club-user";
     const club = clubs.find((c) => c.account.application.adviserEmail === email);
     void recordAuditLog({
@@ -110,7 +140,7 @@ function ClubConsoleInner() {
     writeSessionEmail(null);
     setSessionEmail(null);
     setRoute("overview");
-  }, [clubs, sessionEmail]);
+  }, [clubs, sessionEmail, toast]);
 
   const handleUpdateClub = useCallback(
     (updatedClub: Club, nextSessionEmail?: string) => {

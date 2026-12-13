@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ROLES, YEAR_LEVELS } from "@/lib/constants";
 import { fmtDate, fullName, isEmail, normalizeEmail, todayStr, uid } from "@/lib/utils";
 import { useFastSearch } from "@/lib/search";
 import { recordAuditLog } from "@/lib/auditLog";
 import { Club, Member } from "@/types/club";
+import { ChangePassword } from "@/components/ChangePassword";
 import { Modal } from "@/components/Modal";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
@@ -46,6 +47,19 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
     email: "",
   });
   const [program, setProgram] = useState("");
+  const [catalog, setCatalog] = useState<{
+    colleges: string[];
+    courses: { id: string; name: string; college: string | null }[];
+  } | null>(null);
+  const [college, setCollege] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/public/catalog", { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (!controller.signal.aborted) setCatalog(data); })
+      .catch(() => { if (!controller.signal.aborted) setCatalog(null); });
+    return () => controller.abort();
+  }, []);
   const [year, setYear] = useState(YEAR_LEVELS[0]);
   const [role, setRole] = useState(ROLES[ROLES.length - 1]);
 
@@ -96,6 +110,7 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
       setYear(YEAR_LEVELS[0]);
       setRole(ROLES[ROLES.length - 1]);
     }
+    setCollege("");
     setModalOpen(true);
   };
 
@@ -214,10 +229,12 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <p>Manage your club&apos;s members.</p>
+          <p>Manage your password and club members.</p>
         </div>
         <div className="head-actions" />
       </div>
+
+      <ChangePassword email={club.account.application.adviserEmail} />
 
       <div
         style={{
@@ -322,12 +339,26 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
         />
         <div className="field-row">
           <div className="field">
+            {!!catalog?.colleges.length && (
+              <>
+                <label htmlFor="mCollege">Filter programs by college</label>
+                <select id="mCollege" value={college} onChange={e => setCollege(e.target.value)}>
+                  <option value="">All colleges</option>
+                  {catalog.colleges.map(name => <option key={name}>{name}</option>)}
+                </select>
+              </>
+            )}
             <label htmlFor="mProgram">Program</label>
             <input
               id="mProgram"
+              list="jdjs-programs"
               value={program}
               onChange={(e) => setProgram(e.target.value)}
             />
+            <datalist id="jdjs-programs">
+              {catalog?.courses.filter(course => !college || course.college === college)
+                .map(course => <option key={course.id} value={course.name}>{course.college}</option>)}
+            </datalist>
           </div>
           <div className="field">
             <label htmlFor="mYear">Year level</label>

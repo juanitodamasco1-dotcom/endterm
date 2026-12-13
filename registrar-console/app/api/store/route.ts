@@ -1,11 +1,26 @@
+import { enabled, sessionEmail } from "@/lib/email";
 import { NextResponse } from "next/server";
-import { getClubAdmin } from "@/lib/jdjsAuth";
+import { verifyAdmin } from "@/lib/jdjsAuth";
 import { readCookieSession } from "@/lib/serverAuth";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
 const STORE_ROW_ID = "main";
 
+async function authorize() {
+  if (process.env.JDJS_BASE_URL) {
+    const admin = await verifyAdmin();
+    return admin instanceof Response ? admin : null;
+  }
+  if (enabled) return await sessionEmail("staff") ? null : new Response(null, { status: 401 });
+  const session = await readCookieSession("registrar_session");
+  return session?.role === "registrar" ? null : NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+}
+
 export async function GET() {
+  if (enabled || process.env.JDJS_BASE_URL) {
+    const error = await authorize();
+    if (error) return error;
+  }
   const admin = getSupabaseAdmin();
   if (!admin) {
     return NextResponse.json({ store: null, mode: "local" });
@@ -35,21 +50,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await readCookieSession("registrar_session");
-  if (!session || session.role !== "registrar") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (process.env.JDJS_BASE_URL) {
-    if (!session.accessToken) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    const clubAdmin = await getClubAdmin(session.accessToken);
-    if (!clubAdmin) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-  }
-
+  const failure = await authorize();
+  if (failure) return failure;
   const admin = getSupabaseAdmin();
   if (!admin) {
     return NextResponse.json({ ok: true, mode: "local" });
