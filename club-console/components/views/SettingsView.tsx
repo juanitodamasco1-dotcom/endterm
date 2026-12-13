@@ -6,6 +6,7 @@ import { fmtDate, fullName, isEmail, normalizeEmail, todayStr, uid } from "@/lib
 import { useFastSearch } from "@/lib/search";
 import { recordAuditLog } from "@/lib/auditLog";
 import { Club, Member } from "@/types/club";
+import { ChangePassword } from "@/components/ChangePassword";
 import { Modal } from "@/components/Modal";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
@@ -228,10 +229,12 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <p>Manage your club&apos;s members.</p>
+          <p>Manage your password and club members.</p>
         </div>
         <div className="head-actions" />
       </div>
+
+      <ChangePassword email={club.account.application.adviserEmail} />
 
       <div
         style={{

@@ -105,14 +105,16 @@ export async function accountRequest(request: Request, kind: Account) {
   try {
     const db = getSupabaseAdmin();
     if (!enabled || !db || (kind === "staff" && process.env.JDJS_BASE_URL)) return failure();
-    const { email: input, password, action, code } = await request.json();
+    const { email: input, password, currentPassword, action, code } = await request.json();
     const email = typeof input === "string" ? input.trim().toLowerCase() : "";
     const staffAlias = kind === "staff" && email === process.env.REGISTRAR_USERNAME?.trim().toLowerCase();
     const recipient = staffAlias ? process.env.REGISTRAR_EMAIL || "" : email;
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient) || recipient.length > 254 || !email || email.length > 254 ||
-        !["register", "login", "reset"].includes(action) || (kind === "staff" && action === "register")) return failure(400);
+        !["register", "login", "reset", "change"].includes(action) || (kind === "staff" && action === "register")) return failure(400);
     const pw = typeof password === "string" ? password.trim() : "";
     if ((action !== "reset" || code) && (!pw || pw.length > 1024 || (action !== "login" && pw.length < 6))) return failure(400);
+    if (action === "change" && (kind !== "club" || await sessionEmail("club") !== email ||
+        typeof currentPassword !== "string" || !currentPassword.trim() || currentPassword.length > 1024)) return failure(401);
     const club = kind === "club";
     const { data, error } = await db.from(club ? "club_accounts" : "admin_accounts")
       .select("password_hash").eq(club ? "email" : "username", email).maybeSingle();
@@ -120,18 +122,20 @@ export async function accountRequest(request: Request, kind: Account) {
     if (action === "reset" && !data) return code ? failure(401) : NextResponse.json({ pending: true });
     if (action === "register" && data) return failure(401);
     let credential = "";
-    if (action === "login") {
+    if (action === "login" || action === "change") {
       if (!data) return failure(401);
       credential = data.password_hash;
+      const supplied = action === "change" ? currentPassword.trim() : pw;
       const [scheme, salt] = credential.split("$");
       const candidate = scheme === "scrypt" ? "scrypt$" + salt + "$" +
-        (await derive(pw, salt, 64) as Buffer).toString("hex") : hash(pw);
+        (await derive(supplied, salt, 64) as Buffer).toString("hex") : hash(supplied);
       if (!timingSafeEqual(Buffer.from(hash(candidate)), Buffer.from(hash(credential)))) return failure(401);
-    } else if (code) {
+    }
+    if (action !== "login" && code) {
       const salt = randomBytes(16).toString("hex");
       credential = "scrypt$" + salt + "$" + (await derive(pw, salt, 64) as Buffer).toString("hex");
     }
-    return await challenge(email, kind + "." + action, code, credential, recipient) ?? failure();
+    return await challenge(email, kind + "." + (action === "change" ? "reset" : action), code, credential, recipient) ?? failure();
   } catch {
     return failure();
   }

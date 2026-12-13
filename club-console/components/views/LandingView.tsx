@@ -24,6 +24,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   // Sign-in state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   const mail = process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true";
   const [reset, setReset] = useState(false);
@@ -52,6 +53,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       if (body.reset) {
         setReset(false);
         setPassword("");
+        setConfirmPassword("");
         toast("Password reset. Sign in with your new password.");
         return false;
       }
@@ -62,8 +64,12 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
     }
   }
 
+  const [regEmail, setRegEmail] = useState("");
+
   const codeField = pending && (
     <div className="field">
+      <p role="status">Enter the code sent to {tab === "register" ? regEmail : email}.
+        Check your Gmail inbox and spam folder. The code expires in ten minutes.</p>
       <label htmlFor="emailCode">Six-digit code sent by email</label>
       <input id="emailCode" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
         value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
@@ -74,7 +80,6 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   );
 
   // Register state
-  const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [regPassword2, setRegPassword2] = useState("");
   const [signInCooldown, setSignInCooldown] = useState(0);
@@ -89,6 +94,14 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
     const norm = normalizeEmail(email);
     if (reset && !mail) {
       toast("Password recovery is being set up. Please contact the registrar for help.", true);
+      return;
+    }
+    if (reset && pending && (password.trim().length < 6 || password !== confirmPassword)) {
+      toast("Enter matching passwords of at least six characters.", true);
+      return;
+    }
+    if (pending && !/^\d{6}$/.test(code)) {
+      toast("Enter the six-digit code from your email.", true);
       return;
     }
     if (mail) {
@@ -195,6 +208,10 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       return;
     }
 
+    if (pending && !/^\d{6}$/.test(code)) {
+      toast("Enter the six-digit code from your email.", true);
+      return;
+    }
     if (mail && !await verify("register", adviserEmail, pw)) return;
     const passwordHash = mail ? "" : await sha256Hex(pw);
     const club: Club = {
@@ -274,7 +291,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
-              <div className="field">
+              {(!reset || pending) && <div className="field">
                 <label htmlFor="liPassword">{reset ? "New password" : "Password"}</label>
                 <PasswordInput
                   id="liPassword"
@@ -285,7 +302,12 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                     if (e.key === "Enter") runSignIn();
                   }}
                 />
-              </div>
+              </div>}
+              {reset && pending && <div className="field">
+                <label htmlFor="confirmResetPassword">Confirm new password</label>
+                <PasswordInput id="confirmResetPassword" autoComplete="new-password"
+                  value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
+              </div>}
               {reset && !mail && <p role="status">
                 Password recovery is being set up. Please contact the registrar for help.
               </p>}
@@ -302,7 +324,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                 {reset ? (pending ? "Reset password" : "Send reset code") : pending ? "Verify and sign in" : signInCooldown > 0 ? `Wait ${signInCooldown}s…` : "Sign in"}
               </LoadingButton>
               <button type="button" className="reset-link" style={{ width: "100%" }} onClick={() => {
-                setReset(!reset); setPending(false); setCode(""); setPassword("");
+                setReset(!reset); setPending(false); setCode(""); setPassword(""); setConfirmPassword("");
               }}>{reset ? "Back to sign in" : "Forgot password?"}</button>
             </>
           ) : (
