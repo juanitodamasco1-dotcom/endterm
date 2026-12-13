@@ -113,7 +113,7 @@ async function pushChangedRows(prev: SharedDb | null, next: SharedDb) {
   const known = new Set(before.clubs.map((r) => r.adviser_email));
   for (const club of next.clubs) {
     const email = club.account.application.adviserEmail;
-    if (email && club.passwordHash && !known.has(email)) {
+    if (process.env.NEXT_PUBLIC_EMAIL_ENABLED !== "true" && email && club.passwordHash && !known.has(email)) {
       check(
         await supabase.rpc("register_club_password", {
           p_email: email,
@@ -180,7 +180,7 @@ async function syncFromRemote(): Promise<void> {
 
       if (Object.values(rows).every((list) => list.length === 0)) {
         // Empty database: seed it with the local cache
-        if (!remoteSynced) {
+        if (!remoteSynced && process.env.NEXT_PUBLIC_EMAIL_ENABLED !== "true") {
           remoteSynced = true;
           lastSnapshot = structuredClone(local);
           enqueue(() => pushChangedRows(null, local));

@@ -1,6 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
+import { enabled, accountRequest } from "@/lib/email";
 import { NextRequest, NextResponse } from "next/server";
-import { getClubAdmin } from "@/lib/jdjsAuth";
+import { signIn, denied } from "@/lib/jdjsAuth";
 import {
   DEFAULT_ADMIN_PASSWORD_HASH,
   DEFAULT_ADMIN_USERNAME,
@@ -12,69 +12,16 @@ const COOKIE_NAME = "registrar_session";
 
 export async function POST(req: NextRequest) {
   try {
-    const { username, password } = (await req.json()) as {
-      username?: string;
-      password?: string;
-    };
-    const rawUser = (username || "").trim();
-    const normUser = rawUser.toLowerCase();
-    const pw = (password || "").trim();
-    if (!normUser || !pw) {
-      return NextResponse.json(
-        { error: "Enter your email/username and password." },
-        { status: 400 }
-      );
-    }
+    if (enabled && !process.env.JDJS_BASE_URL) return accountRequest(req, "staff");
+    const body = await req.json().catch(() => null);
+    const username = body?.email ?? body?.username;
+    const password = body?.password;
+    if (typeof username !== "string" || !username.trim() ||
+        typeof password !== "string" || !password) return denied(400);
+    const normUser = username.trim().toLowerCase();
+    if (process.env.JDJS_BASE_URL) return signIn(normUser, password, body.code);
 
-    // 1. JDJS Connected Site Admin flow (when JDJS_BASE_URL is configured)
-    const jdjsBase = process.env.JDJS_BASE_URL;
-    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const sbAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (jdjsBase && sbUrl && sbAnon) {
-      const authClient = createClient(sbUrl, sbAnon, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-      const { data: authData, error: authErr } =
-        await authClient.auth.signInWithPassword({
-          email: rawUser,
-          password: pw,
-        });
-
-      if (authErr || !authData.session?.access_token) {
-        return NextResponse.json(
-          { error: authErr?.message || "Invalid email or password." },
-          { status: 401 }
-        );
-      }
-
-      const accessToken = authData.session.access_token;
-      const admin = await getClubAdmin(accessToken);
-      if (!admin) {
-        return NextResponse.json(
-          {
-            error:
-              "This account has no active Club Event Facilitation admin access.",
-          },
-          { status: 403 }
-        );
-      }
-
-      const token = signSession({
-        sub: admin.id,
-        role: "registrar",
-        displayName: admin.displayName,
-        accessToken,
-      });
-      const res = NextResponse.json({
-        ok: true,
-        username: admin.displayName || rawUser,
-        role: "registrar",
-      });
-      res.cookies.set(COOKIE_NAME, token, cookieOptions());
-      return res;
-    }
-
-    // 2. Standalone admin_accounts table fallback (when JDJS_BASE_URL is not set)
+    const pw = password.trim();
     const sb = getSupabaseAdmin();
     if (!sb) {
       return NextResponse.json({ mode: "local" }, { status: 200 });

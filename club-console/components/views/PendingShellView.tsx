@@ -56,6 +56,10 @@ export function PendingShellView({
       toast("Please fill in all required fields.", true);
       return;
     }
+    if (process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true" && adviserEmail !== app.adviserEmail) {
+      toast("Use the verified adviser email for this application.", true);
+      return;
+    }
     if (!isEmail(adviserEmail)) {
       toast("Enter valid email addresses.", true);
       return;

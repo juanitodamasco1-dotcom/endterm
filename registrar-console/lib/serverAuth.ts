@@ -5,7 +5,6 @@ export interface SessionPayload {
   sub: string;
   role: "club" | "registrar" | "superadmin";
   displayName?: string;
-  accessToken?: string;
   exp: number;
 }
 

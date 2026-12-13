@@ -77,10 +77,71 @@ function RegistrarConsoleInner() {
   const [route, setRoute] = useState<RegistrarRouteId>("dashboard");
 
   // Auth gate inputs
+  const mail = process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true";
+  const [pendingCode, setPendingCode] = useState(false);
+  const [code, setCode] = useState("");
+  const [reset, setReset] = useState(false);
+  const [mode, setMode] = useState<"loading" | "local" | "staff" | "jdjs">("loading");
+  const [admin, setAdmin] = useState<{ id: string; username: string; expires: number } | null>(null);
+  const signedIn = mode === "local" ? state.auth.loggedIn : !!admin;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function restore() {
+      try {
+        const response = await fetch("/api/auth/session", { cache: "no-store", signal: controller.signal });
+        const body = await response.json();
+        if (controller.signal.aborted) return;
+        if (!mail && response.ok && body.mode === "local") {
+          setMode("local");
+          return;
+        }
+        setMode(body.mode === "staff" ? "staff" : "jdjs");
+        if (response.ok && body.id && body.expires > Date.now()) setAdmin(body);
+        else if (!response.ok && response.status !== 401) toast(body.error || "Sign in again.", true);
+      } catch {
+        if (!controller.signal.aborted) {
+          setMode("jdjs");
+          toast("Unable to verify access. Please sign in again.", true);
+        }
+      }
+    }
+    void restore();
+    return () => controller.abort();
+  }, [toast, mail]);
+
+  useEffect(() => {
+    if (!admin) return;
+    const expire = () => {
+      setAdmin(null);
+      setRoute("dashboard");
+      toast("Access expired or unavailable. Sign in again.", true);
+    };
+    const timer = setTimeout(expire, Math.max(0, admin.expires - Date.now()));
+    const controller = new AbortController();
+    const recheck = async () => {
+      try {
+        const response = await fetch("/api/auth/session", { cache: "no-store", signal: controller.signal });
+        if (!response.ok || (await response.json()).id !== admin.id) expire();
+      } catch {
+        if (!controller.signal.aborted) expire();
+      }
+    };
+    window.addEventListener("focus", recheck);
+    window.addEventListener("registrar-access-denied", expire);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", recheck);
+      clearTimeout(timer);
+      window.removeEventListener("registrar-access-denied", expire);
+    };
+  }, [admin, toast]);
+
   const [authUser, setAuthUser] = useState("");
   const [authPass, setAuthPass] = useState("");
 
   useEffect(() => {
+    if (!signedIn) return;
     return Store.subscribe(() => {
       if (userIsBusy()) return;
       const db = Store.read();
@@ -88,7 +149,7 @@ function RegistrarConsoleInner() {
       setAnnouncements(db.announcements || []);
       setState((prev) => syncSharedIntoRegistrar(prev));
     });
-  }, []);
+  }, [signedIn]);
 
   const persistAndSync = useCallback(
     (next: RegistrarState) => {
@@ -98,7 +159,7 @@ function RegistrarConsoleInner() {
     [toast]
   );
 
-  const adminActor = state.auth.username || DEFAULT_ADMIN_USERNAME;
+  const adminActor = admin?.id || state.auth.username || DEFAULT_ADMIN_USERNAME;
 
   const handleLogin = async () => {
     const user = authUser.trim().toLowerCase();
@@ -116,6 +177,49 @@ function RegistrarConsoleInner() {
         summary: `Registrar sign-in blocked by 10s cooldown for "${user || "unknown"}".`,
         details: { cooldownLeftSeconds: signInCooldown },
       });
+      return;
+    }
+    if (mode === "jdjs" || mode === "staff") {
+      if (!user || (!authPass && !reset)) return toast("Enter your email and password.", true);
+      setSignInCooldown(10);
+      try {
+        const response = await fetch(reset ? "/api/email" : "/api/auth/login", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: user, password: authPass, action: reset ? "reset" : "login", code: pendingCode ? code : "" }),
+        });
+        const body = await response.json();
+        if (body.pending) {
+          setPendingCode(true);
+          setSignInCooldown(0);
+          setCode("");
+          toast("Check your email for a six-digit code. It expires in 10 minutes.");
+          return;
+        }
+        if (body.reset) {
+          setReset(false);
+          setPendingCode(false);
+          setAuthPass("");
+          setCode("");
+          setSignInCooldown(0);
+          toast("Password reset. Sign in with your new password.");
+          return;
+        }
+        if (!response.ok || !body.id || !Number.isFinite(body.expires)) {
+          toast(body.error || "Sign-in failed.", true);
+          return;
+        }
+        setPendingCode(false);
+        setCode("");
+        setAdmin(body);
+        setAuthPass("");
+        void recordAuditLog({
+          actor: body.id, actorRole: "registrar", console: "Registrar Console",
+          action: "LOGIN_SUCCESS", targetType: "session", result: "success",
+          summary: "Administrator signed in.", details: {},
+        });
+      } catch {
+        toast("Sign-in unavailable. Please try again.", true);
+      }
       return;
     }
     const pass = authPass.trim();
@@ -173,8 +277,15 @@ function RegistrarConsoleInner() {
     setConfirmLogout(true);
   };
 
-  const performLogout = () => {
+  const performLogout = async () => {
     setConfirmLogout(false);
+    if (admin) {
+      const response = await fetch("/api/auth/session", { method: "DELETE" }).catch(() => null);
+      if (!response?.ok) return toast("Sign-out failed. Please try again.", true);
+      setAdmin(null);
+      setRoute("dashboard");
+      return;
+    }
     const next: RegistrarState = {
       ...state,
       auth: { ...state.auth, loggedIn: false },
@@ -414,15 +525,15 @@ function RegistrarConsoleInner() {
 
   const [runLogin, loggingIn] = useAsyncAction(handleLogin);
 
-  if (!ready) {
+  if (!ready || mode === "loading") {
     // Must match the server render exactly.
     return <div id="app"><ScreenLoader /></div>;
   }
   if (!booted) {
-    return state.auth.loggedIn ? <ConsoleSkeleton /> : <div id="app"><ScreenLoader /></div>;
+    return signedIn ? <ConsoleSkeleton /> : <div id="app"><ScreenLoader /></div>;
   }
 
-  if (!state.auth.passwordHash || !state.auth.loggedIn) {
+  if (!signedIn) {
     return (
       <div id="app">
         <div className="landing">
@@ -445,10 +556,10 @@ function RegistrarConsoleInner() {
                 For registrar and student-affairs staff only.
               </p>
               <div className="field">
-                <label htmlFor="authUser">Email or Username</label>
+                <label htmlFor="authUser">{mode === "jdjs" ? "JDJS email" : "Email or Username"}</label>
                 <input
-                  id="authUser"
-                  type="text"
+                  id="authUser" disabled={pendingCode}
+                  type={mode === "jdjs" ? "email" : "text"}
                   autoComplete="email"
                   placeholder="admin@jdjs.edu"
                   value={authUser}
@@ -456,11 +567,11 @@ function RegistrarConsoleInner() {
                 />
               </div>
               <div className="field">
-                <label htmlFor="authPass">Password</label>
+                <label htmlFor="authPass">{reset ? "New password" : "Password"}</label>
                 <input
                   id="authPass"
                   type="password"
-                  autoComplete="current-password"
+                  autoComplete={reset ? "new-password" : "current-password"}
                   value={authPass}
                   onChange={(e) => setAuthPass(e.target.value)}
                   onKeyDown={(e) => {
@@ -468,6 +579,13 @@ function RegistrarConsoleInner() {
                   }}
                 />
               </div>
+              {pendingCode && <div className="field">
+                <label htmlFor="staffCode">Six-digit code sent by email</label>
+                <input id="staffCode" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                  value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))}
+                  onKeyDown={e => { if (e.key === "Enter") runLogin(); }} />
+                <button className="btn" onClick={() => { setPendingCode(false); setCode(""); }}>Start over or request another code</button>
+              </div>}
               <LoadingButton
                 className="btn primary"
                 id="signInBtn"
@@ -477,8 +595,12 @@ function RegistrarConsoleInner() {
                 loadingText="Signing in…"
                 disabled={signInCooldown > 0}
               >
-                {signInCooldown > 0 ? `Wait ${signInCooldown}s…` : "Sign in"}
+                {signInCooldown > 0 ? `Wait ${signInCooldown}s…` : reset ? (pendingCode ? "Reset password" : "Send reset code") : pendingCode ? "Verify and sign in" : "Sign in"}
               </LoadingButton>
+              {mode === "jdjs" && <a className="reset-link" href="/api/auth/recovery">Forgot password? Open JDJS</a>}
+              {mail && mode === "staff" && <button className="btn" onClick={() => {
+                setReset(!reset); setPendingCode(false); setCode(""); setAuthPass("");
+              }}>{reset ? "Back to sign in" : "Forgot password?"}</button>}
             </div>
             <Link href="/events" className="reset-link" style={{ textDecoration: "none" }}>
               Browse Campus Events &amp; Announcements &rarr;
@@ -577,7 +699,10 @@ function RegistrarConsoleInner() {
         )}
         {route === "reports" && <RegistrarReportsView state={state} />}
         {route === "logs" && <RegistrarLogsView />}
-        {route === "settings" && (
+        {route === "settings" && admin && (
+          <div className="card">Signed in as {admin.username}. {mode === "jdjs" ? "Manage your password in JDJS." : "Use Forgot password on the sign-in screen to change your password."}</div>
+        )}
+        {route === "settings" && !admin && (
           <RegistrarSettingsView
             onChangePassword={(passwordHash) => {
               persistAndSync({

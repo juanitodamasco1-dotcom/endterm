@@ -11,6 +11,29 @@ export function getSupabaseClient(): SupabaseClient | null {
   if (!url || !anonKey) return null;
 
   cached = createClient(url, anonKey, {
+    global: {
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        const url = new URL(request.url);
+        if (window.location.pathname.startsWith("/events") || !url.pathname.startsWith("/rest/v1/")) {
+          return fetch(request);
+        }
+        const headers = new Headers();
+        for (const name of ["content-type", "accept", "prefer", "range", "range-unit"]) {
+          const value = request.headers.get(name);
+          if (value) headers.set(name, value);
+        }
+        headers.set("x-registrar-request", "1");
+        const response = await fetch("/api/records/" + url.pathname.slice(9) + url.search, {
+          method: request.method, headers, signal: request.signal,
+          body: request.body ? await request.text() : undefined,
+        });
+        if ([401, 403, 503].includes(response.status)) {
+          window.dispatchEvent(new Event("registrar-access-denied"));
+        }
+        return response;
+      },
+    },
     auth: {
       persistSession: false,
       autoRefreshToken: false,

@@ -1,43 +1,135 @@
-export interface JdjsClubAdmin {
-  id: string;
-  displayName: string;
-  role: "admin";
-  site: "clubs";
+import "server-only";
+import { challenge, enabled } from "./email";
+import { randomBytes, createHash } from "node:crypto";
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { getSupabaseAdmin } from "./supabaseAdmin";
+
+export const sessionCookie = "jdjs_club_session";
+export const cookieOptions = {
+  httpOnly: true, secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const, path: "/",
+};
+
+type Session = { user_id: string; access_token: string; expires_at: string };
+type Admin = { id: string; displayName: string; role: "admin"; site: "clubs" };
+
+function validAdmin(value: Partial<Admin> | undefined): value is Admin {
+  return value?.site === "clubs" && value.role === "admin" &&
+    typeof value.id === "string" && !!value.id.trim() &&
+    typeof value.displayName === "string";
 }
 
-/**
- * Verifies a Supabase Auth access token against the JDJS Connected Site
- * Administrators endpoint for Club Event Facilitation (`site = 'clubs'`).
- */
-export async function getClubAdmin(
-  accessToken: string
-): Promise<JdjsClubAdmin | null> {
-  const baseUrl = process.env.JDJS_BASE_URL;
-  if (!baseUrl) return null;
+const errors: Record<number, string> = {
+  400: "Enter your email and password.",
+  401: "Sign in again with your JDJS email and password.",
+  403: "This account has no active Club admin access.",
+  404: "Check the configured JDJS portal address.",
+  429: "Too many attempts. Wait before signing in again.",
+  503: "JDJS access is unavailable. Please try again.",
+};
 
+export function denied(status = 503) {
+  const code = Object.hasOwn(errors, status) ? status : 503;
+  return NextResponse.json({ error: errors[code] }, {
+    status: code, headers: { "Cache-Control": "private, no-store" },
+  });
+}
+
+async function requestAuth(init: RequestInit) {
+  const url = new URL("/api/connected-sites/clubs/auth", process.env.JDJS_BASE_URL);
+  if (url.protocol !== "https:") throw new Error("Invalid JDJS origin");
+  return fetch(url, {
+    ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
+  });
+}
+
+// Single-process development can run without a database.
+const runtime = globalThis as typeof globalThis & { clubSessions?: Map<string, Session> };
+const local = runtime.clubSessions ??= new Map<string, Session>();
+
+function sessionTable() {
+  const db = getSupabaseAdmin();
+  if (!db && process.env.NODE_ENV === "production") throw new Error("Session storage unavailable");
+  return db?.from("jdjs_sessions");
+}
+
+function digest(id: string) {
+  return createHash("sha256").update(id).digest("hex");
+}
+
+export async function endSession() {
+  const id = (await cookies()).get(sessionCookie)?.value;
+  if (!id) return;
+  const key = digest(id);
+  const table = sessionTable();
+  if (table) {
+    const { error } = await table.delete().eq("id", key);
+    if (error) throw error;
+  } else local.delete(key);
+}
+
+export async function signIn(email: string, password: string, code?: string) {
   try {
-    const response = await fetch(
-      new URL("/api/connected-sites/clubs/auth", baseUrl),
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          Accept: "application/json",
-        },
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(5000),
-      }
-    );
+    const started = Date.now();
+    const response = await requestAuth({
+      method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    if (response.status !== 200) return denied(response.status);
+    const { admin, accessToken, expiresIn } = await response.json();
+    if (!validAdmin(admin) || typeof accessToken !== "string" || !accessToken.trim() ||
+        !Number.isSafeInteger(expiresIn) || expiresIn <= 0) return denied();
 
-    if (response.status !== 200) return null;
-    const body = (await response.json()) as { admin?: Partial<JdjsClubAdmin> };
-    const admin = body?.admin;
-    return admin?.site === "clubs" &&
-      admin.role === "admin" &&
-      typeof admin.id === "string"
-      ? (admin as JdjsClubAdmin)
-      : null;
+    if (enabled) {
+      const result = await challenge(email, "jdjs.login", code);
+      if (result) return result;
+    }
+    const expires = started + expiresIn * 1000;
+    const session = {
+      user_id: admin.id, access_token: accessToken, expires_at: new Date(expires).toISOString(),
+    };
+    await endSession();
+    const id = randomBytes(32).toString("hex");
+    const key = digest(id);
+    const table = sessionTable();
+    if (table) {
+      const { error } = await table.insert({ id: key, ...session });
+      if (error) return denied();
+    } else {
+      local.set(key, session);
+      setTimeout(() => local.delete(key), expiresIn * 1000).unref();
+    }
+    const result = NextResponse.json({ username: admin.displayName, id: admin.id, expires },
+      { headers: { "Cache-Control": "private, no-store" } });
+    result.cookies.set(sessionCookie, id, { ...cookieOptions, expires: new Date(expires) });
+    return result;
   } catch {
-    return null;
+    return denied();
+  }
+}
+
+export async function verifyAdmin() {
+  try {
+    const id = (await cookies()).get(sessionCookie)?.value;
+    if (!id) return denied(401);
+    const key = digest(id);
+    const table = sessionTable();
+    let session = local.get(key);
+    if (table) {
+      const { data, error } = await table.select("user_id,access_token,expires_at").eq("id", key).maybeSingle();
+      if (error) return denied();
+      session = data ?? undefined;
+    }
+    if (!session || !(Date.parse(session.expires_at) > Date.now())) return denied(401);
+    const response = await requestAuth({
+      headers: { Accept: "application/json", Authorization: "Bearer " + session.access_token },
+    });
+    if (response.status !== 200) return denied(response.status);
+    const { admin } = await response.json();
+    if (!validAdmin(admin) || admin.id !== session.user_id) return denied(403);
+    return { username: admin.displayName, id: admin.id, expires: Date.parse(session.expires_at) };
+  } catch {
+    return denied();
   }
 }

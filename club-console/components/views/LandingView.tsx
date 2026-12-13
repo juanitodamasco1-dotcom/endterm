@@ -24,6 +24,54 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
+  const mail = process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true";
+  const [reset, setReset] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [code, setCode] = useState("");
+
+  async function verify(action: "register" | "login" | "reset", address: string, pw: string) {
+    try {
+      const response = await fetch("/api/email", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, email: address, password: pw, code: pending ? code : "" }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        toast(body.error || "Request failed.", true);
+        return false;
+      }
+      if (body.pending) {
+        setPending(true);
+        setCode("");
+        toast("Check your email for a six-digit code. It expires in 10 minutes.");
+        return false;
+      }
+      setPending(false);
+      setCode("");
+      if (body.reset) {
+        setReset(false);
+        setPassword("");
+        toast("Password reset. Sign in with your new password.");
+        return false;
+      }
+      return true;
+    } catch {
+      toast("Email service unavailable. Please try again.", true);
+      return false;
+    }
+  }
+
+  const codeField = pending && (
+    <div className="field">
+      <label htmlFor="emailCode">Six-digit code sent by email</label>
+      <input id="emailCode" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+        value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
+      <button type="button" className="btn" onClick={() => { setPending(false); setCode(""); }}>
+        Start over or request another code
+      </button>
+    </div>
+  );
+
   // Register state
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
@@ -38,6 +86,13 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
 
   const handleSignIn = async () => {
     const norm = normalizeEmail(email);
+    if (mail) {
+      if (await verify(reset ? "reset" : "login", norm, password)) {
+        setPassword("");
+        onSignIn(norm);
+      }
+      return;
+    }
     if (signInCooldown > 0) {
       const msg = `Please wait ${signInCooldown}s before signing in again.`;
       toast(msg, true);
@@ -135,7 +190,8 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       return;
     }
 
-    const passwordHash = await sha256Hex(pw);
+    if (mail && !await verify("register", adviserEmail, pw)) return;
+    const passwordHash = mail ? "" : await sha256Hex(pw);
     const club: Club = {
       passwordHash,
       account: {
@@ -188,14 +244,14 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
           <button
             type="button"
             className={`gate-tab${tab === "signin" ? " active" : ""}`}
-            onClick={() => setTab("signin")}
+            onClick={() => { setTab("signin"); setPending(false); setReset(false); setCode(""); }}
           >
             Sign in
           </button>
           <button
             type="button"
             className={`gate-tab${tab === "register" ? " active" : ""}`}
-            onClick={() => setTab("register")}
+            onClick={() => { setTab("register"); setPending(false); setReset(false); setCode(""); }}
           >
             Register a club
           </button>
@@ -206,7 +262,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
               <div className="field">
                 <label htmlFor="liEmail">Email</label>
                 <input
-                  id="liEmail"
+                  id="liEmail" disabled={pending}
                   type="email"
                   autoComplete="email"
                   value={email}
@@ -214,11 +270,11 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                 />
               </div>
               <div className="field">
-                <label htmlFor="liPassword">Password</label>
+                <label htmlFor="liPassword">{reset ? "New password" : "Password"}</label>
                 <input
                   id="liPassword"
                   type="password"
-                  autoComplete="current-password"
+                  autoComplete={reset ? "new-password" : "current-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   onKeyDown={(e) => {
@@ -226,6 +282,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                   }}
                 />
               </div>
+              {codeField}
               <LoadingButton
                 className="btn primary"
                 id="signInBtn"
@@ -235,8 +292,11 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                 loadingText="Signing in…"
                 disabled={signInCooldown > 0}
               >
-                {signInCooldown > 0 ? `Wait ${signInCooldown}s…` : "Sign in"}
+                {reset ? (pending ? "Reset password" : "Send reset code") : pending ? "Verify and sign in" : signInCooldown > 0 ? `Wait ${signInCooldown}s…` : "Sign in"}
               </LoadingButton>
+              {mail && <button type="button" className="btn" onClick={() => {
+                setReset(!reset); setPending(false); setCode(""); setPassword("");
+              }}>{reset ? "Back to sign in" : "Forgot password?"}</button>}
             </>
           ) : (
             <>
@@ -247,7 +307,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
               <div className="field">
                 <label htmlFor="regEmail">Email *</label>
                 <input
-                  id="regEmail"
+                  id="regEmail" disabled={pending}
                   type="email"
                   autoComplete="email"
                   value={regEmail}
@@ -277,6 +337,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                   }}
                 />
               </div>
+              {codeField}
               <LoadingButton
                 className="btn primary"
                 id="submitApp"
@@ -285,7 +346,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                 loading={registering}
                 loadingText="Creating account…"
               >
-                Create account
+                {pending ? "Verify and create account" : mail ? "Verify email" : "Create account"}
               </LoadingButton>
             </>
           )}

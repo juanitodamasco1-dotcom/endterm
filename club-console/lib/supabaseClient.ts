@@ -11,6 +11,20 @@ export function getSupabaseClient(): SupabaseClient | null {
   if (!url || !anonKey) return null;
 
   cached = createClient(url, anonKey, {
+    global: {
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        const url = new URL(request.url);
+        if (process.env.NEXT_PUBLIC_EMAIL_ENABLED !== "true" || request.method === "GET" ||
+            !["/rest/v1/clubs", "/rest/v1/club_events"].includes(url.pathname)) return fetch(request);
+        const response = await fetch("/api/records/" + url.pathname.slice(9) + url.search, {
+          method: request.method, headers: { "Content-Type": "application/json", "x-club-request": "1" },
+          body: request.body ? await request.text() : undefined,
+        });
+        if (response.status === 401) window.dispatchEvent(new Event("club-session-ended"));
+        return response;
+      },
+    },
     auth: {
       persistSession: false,
       autoRefreshToken: false,
