@@ -44,3 +44,6 @@
 .compact-filters select {width:auto;max-width:190px;padding:6px 8px;font-size:12px;}
 
 .registrar-workspace .eb-view-tab .tab-cnt {background:#edf1f6;color:#34465d;}
+
+.registrar-workspace .eb-topbar-actions a.btn {background:#fff!important;color:#14283e!important;border:1px solid #c7d2df!important;font-weight:700;text-decoration:none;}
+.registrar-workspace .eb-topbar-actions a.btn:hover {background:#e5ad44!important;color:#14283e!important;}
