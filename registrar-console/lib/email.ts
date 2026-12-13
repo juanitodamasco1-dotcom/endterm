@@ -105,7 +105,9 @@ export async function accountRequest(request: Request, kind: Account) {
   try {
     const db = getSupabaseAdmin();
     if (!enabled || !db || (kind === "staff" && process.env.JDJS_BASE_URL)) return failure();
-    const { email: input, password, currentPassword, action, code } = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return failure(400);
+    const { email: input, password, currentPassword, action, code } = body;
     const email = typeof input === "string" ? input.trim().toLowerCase() : "";
     const staffAlias = kind === "staff" && email === process.env.REGISTRAR_USERNAME?.trim().toLowerCase();
     const recipient = staffAlias ? process.env.REGISTRAR_EMAIL || "" : email;
