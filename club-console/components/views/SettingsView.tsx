@@ -216,11 +216,16 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
     toast("Member removed.");
   };
 
-  const { results: filteredMembers, isSearching } = useFastSearch(
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [programFilter, setProgramFilter] = useState("all");
+  const { results: searchedMembers, isSearching } = useFastSearch(
     club.members,
     MEMBER_SEARCH_FIELDS,
     memberSearch
   );
+
+  const filteredMembers = searchedMembers.filter(m =>
+    (roleFilter === "all" || m.role === roleFilter) && (programFilter === "all" || m.program === programFilter));
 
   const [runSaveMember, savingMember] = useAsyncAction(handleSaveMember, 400);
 
@@ -262,7 +267,7 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
         </button>
       </div>
 
-      <div className="search-bar">
+      <div className="search-bar list-toolbar">
         <SearchInput
           id="memberSearch"
           value={memberSearch}
@@ -271,14 +276,26 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
           isSearching={isSearching}
           count={filteredMembers.length}
         />
+        <div className="compact-filters">
+          <span role="status">{filteredMembers.length} of {club.members.length} members</span>
+          <label>Role<select value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
+            <option value="all">All roles</option>
+            {Array.from(new Set(club.members.map(m => m.role).filter(Boolean))).sort().map(r => <option key={r} value={r}>{r}</option>)}
+          </select></label>
+          <label>Program<select value={programFilter} onChange={e => setProgramFilter(e.target.value)}>
+            <option value="all">All programs</option>
+            {Array.from(new Set(club.members.map(m => m.program).filter(Boolean))).sort().map(p => <option key={p} value={p}>{p}</option>)}
+          </select></label>
+          <button type="button" className="btn small" onClick={() => { setMemberSearch(""); setRoleFilter("all"); setProgramFilter("all"); }}>Reset</button>
+        </div>
       </div>
 
       <div className="card">
         <div className={`table-wrap${isSearching ? " is-stale" : ""}`}>
           {!filteredMembers.length ? (
             <div className="empty">
-              <div className="big">No members yet</div>
-              <div>Add your first member to start building your roster.</div>
+              <div className="big">No matching members</div>
+              <div>Try changing the filters or add a member.</div>
             </div>
           ) : (
             <table>

@@ -32,13 +32,16 @@ export function RegistrarClubsView({
   onToggleClub,
 }: RegistrarClubsViewProps) {
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const { results: rows, isSearching } = useFastSearch(
+  const { results: searched, isSearching } = useFastSearch(
     clubs,
     CLUB_SEARCH_FIELDS,
     search
   );
 
+  const rows = searched.filter(c => (statusFilter === "all" || c.status === statusFilter) && (categoryFilter === "all" || c.category === categoryFilter));
   const handleToggle = async (c: RegistrarClub) => {
     setTogglingId(c.id);
     await new Promise((r) => setTimeout(r, 350));
@@ -53,10 +56,10 @@ export function RegistrarClubsView({
           <h1>Clubs Registry</h1>
           <p>All officially approved clubs and their current standing.</p>
         </div>
-        <div className="head-actions"><strong>{clubs.length} clubs ? {clubs.filter(c => c.status === "active").length} active</strong></div>
+        <div className="head-actions"><strong>{clubs.length} clubs / {clubs.filter(c => c.status === "active").length} active</strong></div>
       </div>
 
-      <div className="search-bar">
+      <div className="search-bar list-toolbar">
         <SearchInput
           id="clubSearch"
           value={search}
@@ -65,6 +68,18 @@ export function RegistrarClubsView({
           isSearching={isSearching}
           count={rows.length}
         />
+        <div className="compact-filters">
+          <span role="status">{rows.length} of {clubs.length} clubs</span>
+          <label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+            <option value="all">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option>
+          </select></label>
+          <label>Category<select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}>
+            <option value="all">All categories</option>
+            {Array.from(new Set(clubs.map(c => c.category))).sort().map(c => <option key={c} value={c}>{c}</option>)}
+          </select></label>
+          <button type="button" className="btn small" onClick={() => { setSearch(""); setStatusFilter("all"); setCategoryFilter("all"); }}>Reset</button>
+        </div>
+
       </div>
 
       <div className="card">
@@ -72,8 +87,8 @@ export function RegistrarClubsView({
         <div className={`table-wrap${isSearching ? " is-stale" : ""}`}>
           {!rows.length ? (
             <div className="empty">
-              <div className="big">No clubs yet</div>
-              <div>Approve an application to add a club to the registry.</div>
+              <div className="big">No matching clubs</div>
+              <div>Try changing or resetting the filters.</div>
             </div>
           ) : (
             <table>

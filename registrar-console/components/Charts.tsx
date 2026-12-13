@@ -110,6 +110,7 @@ export function ExecDonutBreakdown({
   data: ChartDatum[];
   centerLabel?: string;
 }) {
+  const [pointer, setPointer] = useState({ x: 0, y: 0 });
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const handleEnter = (i: number) => setHoverIdx(i);
   const handleLeave = () => setHoverIdx(null);
@@ -197,7 +198,7 @@ export function ExecDonutBreakdown({
   ).nodes;
 
   return (
-    <div className="exec-donut-wrap">
+    <div className="exec-donut-wrap" onMouseMove={e => { const box = e.currentTarget.getBoundingClientRect(); setPointer({ x: Math.max(8, Math.min(e.clientX - box.left + 14, box.width - 200)), y: Math.max(8, e.clientY - box.top - 70) }); }}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         width={190}
@@ -241,8 +242,8 @@ export function ExecDonutBreakdown({
         </text>
       </svg>
 
-      {hoverIdx !== null && active && <div className="donut-callout" role="tooltip">
-        <strong>{active.value} events</strong><span>{active.label} ? {active.pct}% of total</span>
+      {hoverIdx !== null && active && <div className="donut-callout" role="tooltip" style={{ position: "absolute", left: pointer.x, top: pointer.y, transform: "none" }}>
+        <strong>{active.value} events</strong><span>{active.label} - {active.pct}% of total</span>
       </div>}
       <div className="exec-breakdown">
         {items.map((d, i) => (

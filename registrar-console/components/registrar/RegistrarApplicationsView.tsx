@@ -36,6 +36,8 @@ export function RegistrarApplicationsView({
   onReject,
 }: RegistrarApplicationsViewProps) {
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [viewingId, setViewingId] = useState<string | null>(null);
 
   const { results: searched, isSearching } = useFastSearch(
@@ -45,12 +47,12 @@ export function RegistrarApplicationsView({
   );
   const rows = useMemo(
     () =>
-      searched.slice().sort((a, b) => {
+      searched.filter(a => (statusFilter === "all" || a.status === statusFilter) && (categoryFilter === "all" || a.category === categoryFilter)).slice().sort((a, b) => {
         if (a.status === "pending" && b.status !== "pending") return -1;
         if (b.status === "pending" && a.status !== "pending") return 1;
         return b.submittedAt.localeCompare(a.submittedAt);
       }),
-    [searched]
+    [searched, statusFilter, categoryFilter]
   );
 
   const viewing = viewingId
@@ -82,7 +84,7 @@ export function RegistrarApplicationsView({
         <div className="head-actions" />
       </div>
 
-      <div className="search-bar">
+      <div className="search-bar list-toolbar">
         <SearchInput
           id="appSearch"
           value={search}
@@ -91,6 +93,18 @@ export function RegistrarApplicationsView({
           isSearching={isSearching}
           count={rows.length}
         />
+        <div className="compact-filters">
+          <span role="status">{rows.length} of {applications.length} applications</span>
+          <label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+            <option value="all">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option>
+          </select></label>
+          <label>Category<select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}>
+            <option value="all">All categories</option>
+            {Array.from(new Set(applications.map(c => c.category))).sort().map(c => <option key={c} value={c}>{c}</option>)}
+          </select></label>
+          <button type="button" className="btn small" onClick={() => { setSearch(""); setStatusFilter("all"); setCategoryFilter("all"); }}>Reset</button>
+        </div>
+
       </div>
 
       <div className="card">

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { RefreshDataButton } from "@/components/RefreshDataButton";
 import { readChallengeDraft } from "@/lib/challengeDraft";
 import { PasswordInput } from "@/components/PasswordInput";
 
@@ -626,7 +627,7 @@ function RegistrarConsoleInner() {
       </div>
 
       <main id="main" className="registrar-workspace">
-        <header className="workspace-header"><div><small>JDJS UNIVERSITY</small><strong>{REGISTRAR_NAV.find(n => n.id === route)?.label}</strong></div><span>Registrar Console</span></header>
+        <header className="workspace-header"><div><small>JDJS UNIVERSITY</small><strong>{REGISTRAR_NAV.find(n => n.id === route)?.label}</strong></div><RefreshDataButton /></header>
         <div key={route} className="route-bar" aria-hidden="true" />
         <div key={`view-${route}`} className="view-enter">
         {route === "dashboard" && <RegistrarDashboardView state={state} />}
@@ -661,7 +662,14 @@ function RegistrarConsoleInner() {
         {route === "reports" && <RegistrarReportsView state={state} />}
         {route === "logs" && <RegistrarLogsView />}
         {route === "settings" && admin && (
-          <div className="card">Signed in as {admin.username}. Manage your password in JDJS.</div>
+          <section className="card" aria-labelledby="password-request-heading">
+            <h2 id="password-request-heading">Request a password change</h2>
+            <p>Signed in as {admin.username}.</p>
+            <p>Your JDJS Super Admin must approve a password-change request before you can set a new password.</p>
+            <p role="status">Password-change requests are unavailable until JDJS adds the approval API. Contact your JDJS Super Admin to request approval.</p>
+            <button className="btn" type="button" disabled>Request password change (awaiting JDJS setup)</button>
+            <p className="muted">Your password cannot be changed from this console.</p>
+          </section>
         )}
         </div>
       </main>

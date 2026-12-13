@@ -1,5 +1,6 @@
 "use client";
 
+import { RefreshDataButton } from "@/components/RefreshDataButton";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { CATEGORIES, LOGO_SRC, MAX_EVENT_PHOTOS, REVIEW_LABELS } from "@/lib/constants";
@@ -810,6 +811,7 @@ export function CampusEventsBoard({
                 highlights, and upcoming campus events in one place.
               </p>
             </div>
+            <RefreshDataButton />
             <div className="eb-hero-stats">
               <div className="eb-mini-stat">
                 <span className="num">{upcomingCount}</span>
@@ -1704,7 +1706,7 @@ export function CampusEventsBoard({
         onConfirm={confirmDeleteAnn}
         onCancel={() => setPendingDeleteAnn(null)}
       />
-      <Modal open={Boolean(detailItem)} onClose={() => setDetailItem(null)}>
+      <Modal open={Boolean(detailItem) && !lightbox} onClose={() => setDetailItem(null)}>
         {detailItem && (
           <div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "8px" }}>

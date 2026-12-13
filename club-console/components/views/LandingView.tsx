@@ -30,7 +30,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
 
   const mail = process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true";
   const [reset, setReset] = useState(draft?.reset || false);
-  const [pending, setPending] = useState(!!draft);
+  const [pending, setPending] = useState(!!draft && (draft.tab === "register" || !!draft.reset));
   const [code, setCode] = useState("");
 
   async function verify(action: "register" | "login" | "reset", address: string, pw: string) {
@@ -41,7 +41,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       });
       const body = await response.json();
       if (!response.ok) {
-        if (response.status === 429) setPending(true);
+        if (response.status === 429 && action !== "login") setPending(true);
         toast(body.error || "Request failed.", true);
         return false;
       }
@@ -64,8 +64,8 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       }
       return true;
     } catch {
-      setPending(true);
-      toast("Connection interrupted. If a code arrived, enter it and retry with the same password.", true);
+      setPending(action !== "login");
+      toast(action === "login" ? "Connection interrupted. Retry signing in." : "Connection interrupted. If a code arrived, enter it and retry with the same password.", true);
       return false;
     }
   }
@@ -120,7 +120,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       toast("Enter matching passwords of at least six characters.", true);
       return;
     }
-    if (pending && !/^\d{6}$/.test(code)) {
+    if (pending && reset && !/^\d{6}$/.test(code)) {
       toast("Enter the six-digit code from your email.", true);
       return;
     }

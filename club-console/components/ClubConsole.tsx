@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { RefreshDataButton } from "@/components/RefreshDataButton";
 import { LOGO_SRC, NAV_ITEMS } from "@/lib/constants";
 import {
   isSuspended,
@@ -169,7 +170,7 @@ function ClubConsoleInner() {
   if (!sessionEmail) {
     if (!showAuth) {
       return (
-        <div className="view-enter" style={{ minHeight: "100vh" }}>
+        <div className="view-enter club-workspace" style={{ minHeight: "100vh" }}>
           <CampusEventsBoard
             clubs={clubs}
             announcements={announcements}
@@ -287,7 +288,8 @@ function ClubConsoleInner() {
         </div>
       </div>
 
-      <main id="main">
+      <main id="main" className="club-workspace">
+        <header className="workspace-header"><div><small>JDJS UNIVERSITY</small><strong>Club Console</strong></div><RefreshDataButton /></header>
         <div key={route} className="route-bar" aria-hidden="true" />
         <div key={`view-${route}`} className="view-enter">
         {suspended && (
@@ -327,29 +329,7 @@ function ClubConsoleInner() {
         {route === "profile" && (
           <ProfileView
             club={activeClub}
-            onClearRecords={() => {
-              const memberCount = activeClub.members.length;
-              const eventCount = activeClub.events.length;
-              handleUpdateClub({ ...activeClub, members: [], events: [] });
-              setRoute("overview");
-              void recordAuditLog({
-                actor: activeClub.account.application.adviserEmail,
-                actorRole: "club_officer",
-                console: "Club Console",
-                clubId:
-                  activeClub.account.officialClubId ||
-                  activeClub.account.application.appId,
-                clubName: activeClub.account.application.clubName,
-                action: "PROFILE_DATA_RESET",
-                targetType: "profile",
-                targetId:
-                  activeClub.account.officialClubId ||
-                  activeClub.account.application.appId,
-                result: "success",
-                summary: `Cleared ${memberCount} members and ${eventCount} events for "${activeClub.account.application.clubName}".`,
-                details: { clearedMembers: memberCount, clearedEvents: eventCount },
-              });
-            }}
+            
           />
         )}
         </div>

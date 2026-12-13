@@ -1,0 +1,53 @@
+.club-workspace {
+  --ink:#192738; --ink-soft:#617084; --paper:#f4f6f9; --card:#fff; --line:#e1e6ed;
+  --good:#226748; --good-bg:#e7f5ec; --warn:#956c16; --warn-bg:#fff5d7; --bad:#a93232; --bad-bg:#fff0ef;
+  color:var(--ink); color-scheme:light; max-width:none; width:100%;
+  background:linear-gradient(#ffffffd9,#ffffffd9),url("/assets/hero.jpg") center/cover fixed;
+  padding-top:0; min-height:100vh;
+}
+.workspace-header {display:flex;align-items:center;justify-content:space-between;background:white;border-bottom:1px solid var(--line);margin:0 -34px 28px;padding:20px 34px;}
+.workspace-header div {display:grid;gap:3px;}
+.workspace-header small {color:#a47c25;letter-spacing:.18em;font-weight:700;font-size:10px;}
+.workspace-header strong {font-size:21px;}
+.workspace-header span {color:var(--ink-soft);font-size:13px;}
+.club-workspace .page-head>div:first-child {background:none;border:0;padding:0;}
+.club-workspace .card,.club-workspace .exec-kpi {background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 18px #15263c09;}
+.club-workspace input,.club-workspace select,.club-workspace textarea {background:#fff!important;color:var(--ink)!important;border-color:var(--line)!important;}
+.club-workspace .exec-tabs {background:#f4f6f9!important;backdrop-filter:none!important;}
+.club-workspace .exec-tab {color:var(--ink-soft);box-shadow:none;}
+.club-workspace .exec-tab.active {color:#192738!important;background:#e5ad44!important;}
+.club-workspace .cal-cell {background:white!important;border-color:var(--line);}
+.club-workspace .cal-cell.out {background:#f5f7fa!important;color:#8b95a4;}
+.club-workspace .cal-chip {background:#eef2f7!important;color:#24354d!important;}
+.club-workspace .btn {box-shadow:none;}
+.club-workspace .report-filters {display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-bottom:20px;}
+.report-filters label {display:grid;gap:5px;flex:1 1 140px;font-size:12px;font-weight:600;}
+.dashboard-panels {display:grid;grid-template-columns:1.5fr 1fr;gap:20px;margin-top:20px;}
+.dashboard-row {display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);}
+.dashboard-row p {margin:3px 0 0;color:var(--ink-soft);font-size:12px;}
+.exec-donut-wrap {position:relative;}
+.donut-callout {position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#192738;color:white;box-shadow:0 4px 12px #0003;border-radius:8px;padding:9px 12px;display:grid;gap:3px;font-size:12px;pointer-events:none;z-index:4;white-space:nowrap;}
+.donut-callout span {color:#d6dfeb;}
+.donut-callout:after {content:"";position:absolute;bottom:-6px;left:50%;border:6px solid transparent;border-bottom:0;border-top-color:#192738;}
+@media(max-width:800px) {.dashboard-panels{grid-template-columns:1fr}.workspace-header{margin-left:-18px;margin-right:-18px;padding:16px 18px}.workspace-header span{display:none}}
+
+.club-workspace .page-head {background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px 22px;box-shadow:0 4px 18px #15263c09;}
+.club-workspace .page-head h1 {color:var(--ink);text-shadow:none;}
+.club-workspace .page-head p {color:var(--ink-soft);text-shadow:none;}
+
+.club-workspace .eb-view-tabs,.club-workspace .eb-view-tabs {background:#fff;border:1px solid var(--line);box-shadow:0 2px 8px #15263c0a;backdrop-filter:none;}
+.club-workspace .eb-view-tab,.club-workspace .eb-view-tab {color:var(--ink-soft);}
+.club-workspace .eb-view-tab.active,.club-workspace .eb-view-tab.active {background:#e5ad44;color:#192738;}
+.list-toolbar {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;}
+.compact-filters {display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:white;padding:10px 12px;border:1px solid var(--line);border-radius:12px;color:var(--ink);font-size:12px;}
+.compact-filters label {display:flex;align-items:center;gap:6px;}
+.compact-filters select {width:auto;max-width:190px;padding:6px 8px;font-size:12px;}
+
+.club-workspace .stat,.club-workspace .modal {background:#fff;color:var(--ink);}
+
+.club-workspace .eb-view-tab .tab-cnt {background:#edf1f6;color:#34465d;}
+
+.club-workspace .eb-view-tabs,.club-workspace .exec-banner {background:#fff!important;backdrop-filter:none!important;color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 18px #15263c09;}
+.club-workspace .exec-banner-title {color:var(--ink);text-shadow:none;}
+.club-workspace .exec-banner-sub,.club-workspace .exec-banner-controls label {color:var(--ink-soft);}
+.club-workspace .exec-reset-btn {background:#fff;color:var(--ink);border-color:var(--line);}

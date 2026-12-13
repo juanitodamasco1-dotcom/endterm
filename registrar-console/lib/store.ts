@@ -246,6 +246,25 @@ function ensureRealtime() {
 }
 
 export const Store = {
+  async refresh() {
+    if (!getSupabaseClient()) throw new Error("Database connection is unavailable.");
+    await syncInFlight;
+    await writeQueue;
+    await pending.flush(true);
+    if (pending.entries().length) throw new Error("Finish syncing pending saves before refreshing.");
+    const generation = writeCount;
+    const rows = await fetchRows();
+    if (!rows) throw new Error("Could not load new data. Check your connection and sign-in.");
+    if (generation !== writeCount || pending.entries().length) {
+      throw new Error("A save is in progress. Try refreshing again when it finishes.");
+    }
+    const remote = fromRows(rows);
+    writeLocalCache(remote);
+    lastSnapshot = structuredClone(remote);
+    remoteSynced = true;
+    notifyListeners();
+    window.dispatchEvent(new Event("console-data-refreshed"));
+  },
   pendingCount() { return pending.entries().length; },
   async retryPending() {
     await pending.flush(true);

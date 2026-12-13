@@ -21,7 +21,8 @@ function validAdmin(value: Partial<Admin> | undefined): value is Admin {
 }
 
 const errors: Record<number, string> = {
-  400: "Enter your email and password.",
+  400: "Enter a valid email and a password of at most 72 UTF-8 bytes.",
+  413: "The sign-in request is too large.",
   401: "Sign in again with your JDJS email and password.",
   403: "This account has no active Club admin access.",
   404: "Check the configured JDJS portal address.",
@@ -29,10 +30,10 @@ const errors: Record<number, string> = {
   503: "JDJS access is unavailable. Please try again.",
 };
 
-export function denied(status = 503, reason?: "SIGN_IN_FAILED" | "SITE_ACCESS_DENIED") {
+export function denied(status = 503, reason?: string) {
   const code = Object.hasOwn(errors, status) ? status : 503;
   const error = reason === "SIGN_IN_FAILED"
-    ? "JDJS did not accept this email and password. Use your JDJS account assigned to Club Event Facilitation."
+    ? "JDJS did not approve sign-in. In JDJS Connected site admins, confirm Club Event Facilitation access is active and use Set password for migrated accounts."
     : errors[code];
   return NextResponse.json({ error, code: reason || (code === 401 ? "SESSION_REQUIRED" : "ADMIN_ACCESS_UNAVAILABLE") }, {
     status: code, headers: { "Cache-Control": "private, no-store" },
@@ -79,12 +80,14 @@ export async function signIn(email: string, password: string, code?: string) {
       method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
+    const payload = await response.json().catch(() => null);
     if (response.status !== 200) {
-      console.info("Admin sign-in denied", { stage: "jdjs_credentials", status: response.status });
-      return denied(response.status, response.status === 401 ? "SIGN_IN_FAILED"
-        : response.status === 403 ? "SITE_ACCESS_DENIED" : undefined);
+      const upstreamCode = ["INVALID_SIGN_IN_REQUEST", "SIGN_IN_FAILED", "SITE_ACCESS_DENIED", "UNKNOWN_SITE", "SIGN_IN_RATE_LIMITED", "AUTH_UNAVAILABLE", "SITE_ACCESS_UNAVAILABLE"].includes(payload?.code) ? payload.code : undefined;
+      console.info("Admin sign-in denied", { stage: "jdjs_credentials", endpoint: new URL("/api/connected-sites/clubs/auth", process.env.JDJS_BASE_URL).href, status: response.status, code: upstreamCode || "UNEXPECTED_RESPONSE" });
+      return denied(response.status, upstreamCode || (response.status === 401 ? "SIGN_IN_FAILED"
+        : response.status === 403 ? "SITE_ACCESS_DENIED" : undefined));
     }
-    const { admin, accessToken, expiresIn } = await response.json();
+    const { admin, accessToken, expiresIn } = payload || {};
     if (!validAdmin(admin) || typeof accessToken !== "string" || !accessToken.trim() ||
         !Number.isSafeInteger(expiresIn) || expiresIn <= 0) return denied();
 
@@ -99,7 +102,8 @@ export async function signIn(email: string, password: string, code?: string) {
       }
       if (result) return result;
     }
-    const expires = started + expiresIn * 1000;
+    const expires = started + Math.min(expiresIn, 3600) * 1000;
+    if (expires <= Date.now()) return denied();
     const session = {
       user_id: admin.id, access_token: accessToken, expires_at: new Date(expires).toISOString(),
     };

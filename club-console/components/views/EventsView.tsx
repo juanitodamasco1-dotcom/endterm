@@ -56,6 +56,7 @@ export function EventsView({
   const { toast } = useToast();
   const [subView, setSubView] = useState<"board" | "submissions">("board");
   const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [reviewFilter, setReviewFilter] = useState<"all" | ReviewStatus>("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -470,10 +471,10 @@ export function EventsView({
   const filteredRows = useMemo(
     () =>
       searchedEvents
-        .filter((ev) => reviewFilter === "all" || reviewOf(ev).status === reviewFilter)
+        .filter((ev) => (reviewFilter === "all" || reviewOf(ev).status === reviewFilter) && (categoryFilter === "all" || ev.category === categoryFilter))
         .slice()
         .sort((a, b) => b.date.localeCompare(a.date)),
-    [searchedEvents, reviewFilter]
+    [searchedEvents, reviewFilter, categoryFilter]
   );
 
   const needsActionCount = club.events.filter((ev) => {
@@ -586,6 +587,14 @@ export function EventsView({
               isSearching={isSearching}
               count={filteredRows.length}
             />
+            <div className="compact-filters">
+              <span role="status">{filteredRows.length} of {club.events.length} events</span>
+              <label>Category<select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}>
+                <option value="all">All categories</option>
+                {Array.from(new Set(club.events.map(e => e.category))).sort().map(c => <option key={c} value={c}>{c}</option>)}
+              </select></label>
+              <button type="button" className="btn small" onClick={() => { setSearch(""); setReviewFilter("all"); setCategoryFilter("all"); }}>Reset</button>
+            </div>
           </div>
 
           <div className="card">

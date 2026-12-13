@@ -2,6 +2,7 @@ import { RecoveryStatus } from "@/components/RecoveryStatus";
 import type { Metadata, Viewport } from "next";
 import { Fraunces, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./club.css";
+import "./workspace.css";
 
 const fraunces = Fraunces({
   subsets: ["latin"],

@@ -172,6 +172,16 @@ export async function accountRequest(request: Request, kind: Account) {
         (await derive(supplied, salt, 64) as Buffer).toString("hex") : hash(supplied);
       if (!timingSafeEqual(Buffer.from(hash(candidate)), Buffer.from(hash(credential)))) return failure(401);
     }
+    if (kind === "club" && action === "login") {
+      const token = randomBytes(32).toString("hex");
+      // Check the password again inside the insert statement to close a reset race.
+      const { data: created, error: sessionError } = await db.rpc("create_club_password_session", {
+        address: email, credential, session_key: hash(token),
+      });
+      if (sessionError) return failure();
+      if (!created) return failure(401);
+      return completed(email, "club.login", token) ?? failure();
+    }
     if (action !== "login" && code) {
       const salt = randomBytes(16).toString("hex");
       credential = "scrypt$" + salt + "$" + (await derive(pw, salt, 64) as Buffer).toString("hex");

@@ -42,6 +42,12 @@ export function RegistrarLogsView() {
     };
   }, []);
 
+  useEffect(() => {
+    const refresh = () => { void loadLogs(); };
+    window.addEventListener("console-data-refreshed", refresh);
+    return () => window.removeEventListener("console-data-refreshed", refresh);
+  }, [loadLogs]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return logs.filter((l) => {
