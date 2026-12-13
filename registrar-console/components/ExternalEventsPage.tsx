@@ -38,7 +38,7 @@ function ExternalEventsInner() {
   }
 
   return (
-    <div className="view-enter" style={{ minHeight: "100vh" }}>
+    <div className="view-enter registrar-workspace" style={{ minHeight: "100vh" }}>
       <CampusEventsBoard
         clubs={clubs}
         announcements={announcements}
