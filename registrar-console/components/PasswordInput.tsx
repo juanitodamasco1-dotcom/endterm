@@ -13,6 +13,8 @@ export function PasswordInput(
       <button
         type="button"
         className="pw-toggle"
+        aria-pressed={visible}
+        aria-controls={props.id}
         aria-label={visible ? "Hide password" : "Show password"}
         title={visible ? "Hide password" : "Show password"}
         onClick={() => setVisible((v) => !v)}

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { PasswordInput } from "@/components/PasswordInput";
 import { CATEGORIES, LOGO_SRC } from "@/lib/constants";
 import { isEmail, normalizeEmail, sha256Hex } from "@/lib/utils";
 import { recordAuditLog } from "@/lib/auditLog";
@@ -86,6 +87,10 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
 
   const handleSignIn = async () => {
     const norm = normalizeEmail(email);
+    if (reset && !mail) {
+      toast("Password recovery is being set up. Please contact the registrar for help.", true);
+      return;
+    }
     if (mail) {
       if (await verify(reset ? "reset" : "login", norm, password)) {
         setPassword("");
@@ -271,9 +276,8 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
               </div>
               <div className="field">
                 <label htmlFor="liPassword">{reset ? "New password" : "Password"}</label>
-                <input
+                <PasswordInput
                   id="liPassword"
-                  type="password"
                   autoComplete={reset ? "new-password" : "current-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -282,6 +286,9 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                   }}
                 />
               </div>
+              {reset && !mail && <p role="status">
+                Password recovery is being set up. Please contact the registrar for help.
+              </p>}
               {codeField}
               <LoadingButton
                 className="btn primary"
@@ -290,13 +297,13 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                 onClick={() => runSignIn()}
                 loading={signingIn}
                 loadingText="Signing in…"
-                disabled={signInCooldown > 0}
+                disabled={signInCooldown > 0 || (reset && !mail)}
               >
                 {reset ? (pending ? "Reset password" : "Send reset code") : pending ? "Verify and sign in" : signInCooldown > 0 ? `Wait ${signInCooldown}s…` : "Sign in"}
               </LoadingButton>
-              {mail && <button type="button" className="btn" onClick={() => {
+              <button type="button" className="reset-link" style={{ width: "100%" }} onClick={() => {
                 setReset(!reset); setPending(false); setCode(""); setPassword("");
-              }}>{reset ? "Back to sign in" : "Forgot password?"}</button>}
+              }}>{reset ? "Back to sign in" : "Forgot password?"}</button>
             </>
           ) : (
             <>
@@ -316,9 +323,8 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
               </div>
               <div className="field">
                 <label htmlFor="regPassword">Password *</label>
-                <input
+                <PasswordInput
                   id="regPassword"
-                  type="password"
                   autoComplete="new-password"
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
@@ -326,9 +332,8 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
               </div>
               <div className="field">
                 <label htmlFor="regPassword2">Confirm password *</label>
-                <input
+                <PasswordInput
                   id="regPassword2"
-                  type="password"
                   autoComplete="new-password"
                   value={regPassword2}
                   onChange={(e) => setRegPassword2(e.target.value)}

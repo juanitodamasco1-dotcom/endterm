@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { PasswordInput } from "@/components/PasswordInput";
 
 import { LOGO_SRC } from "@/lib/constants";
 import {
@@ -162,6 +163,10 @@ function RegistrarConsoleInner() {
   const adminActor = admin?.id || state.auth.username || DEFAULT_ADMIN_USERNAME;
 
   const handleLogin = async () => {
+    if (reset && !mail) {
+      toast("Password recovery is being set up. Please contact your administrator for help.", true);
+      return;
+    }
     const user = authUser.trim().toLowerCase();
     if (signInCooldown > 0) {
       const msg = `Please wait ${signInCooldown}s before signing in again.`;
@@ -568,9 +573,8 @@ function RegistrarConsoleInner() {
               </div>
               <div className="field">
                 <label htmlFor="authPass">{reset ? "New password" : "Password"}</label>
-                <input
+                <PasswordInput
                   id="authPass"
-                  type="password"
                   autoComplete={reset ? "new-password" : "current-password"}
                   value={authPass}
                   onChange={(e) => setAuthPass(e.target.value)}
@@ -579,6 +583,9 @@ function RegistrarConsoleInner() {
                   }}
                 />
               </div>
+              {reset && !mail && <p role="status">
+                Password recovery is being set up. Please contact your administrator for help.
+              </p>}
               {pendingCode && <div className="field">
                 <label htmlFor="staffCode">Six-digit code sent by email</label>
                 <input id="staffCode" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
@@ -593,12 +600,12 @@ function RegistrarConsoleInner() {
                 onClick={() => runLogin()}
                 loading={loggingIn}
                 loadingText="Signing in…"
-                disabled={signInCooldown > 0}
+                disabled={signInCooldown > 0 || (reset && !mail)}
               >
                 {signInCooldown > 0 ? `Wait ${signInCooldown}s…` : reset ? (pendingCode ? "Reset password" : "Send reset code") : pendingCode ? "Verify and sign in" : "Sign in"}
               </LoadingButton>
-              {mode === "jdjs" && <a className="reset-link" href="/api/auth/recovery">Forgot password? Open JDJS</a>}
-              {mail && mode === "staff" && <button className="btn" onClick={() => {
+              {mode === "jdjs" && <a className="reset-link" href="/api/auth/recovery">Forgot password?</a>}
+              {mode !== "jdjs" && <button type="button" className="reset-link" style={{ width: "100%" }} onClick={() => {
                 setReset(!reset); setPendingCode(false); setCode(""); setAuthPass("");
               }}>{reset ? "Back to sign in" : "Forgot password?"}</button>}
             </div>

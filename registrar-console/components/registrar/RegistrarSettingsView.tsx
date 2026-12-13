@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordInput } from "@/components/PasswordInput";
 import React, { useState } from "react";
 import { sha256Hex } from "@/lib/utils";
 import { LoadingButton, useAsyncAction } from "@/components/Loading";
@@ -52,18 +53,16 @@ export function RegistrarSettingsView({
         </h3>
         <div className="field">
           <label htmlFor="newPass">New password</label>
-          <input
+          <PasswordInput
             id="newPass"
-            type="password"
             value={p1}
             onChange={(e) => setP1(e.target.value)}
           />
         </div>
         <div className="field">
           <label htmlFor="newPass2">Confirm</label>
-          <input
+          <PasswordInput
             id="newPass2"
-            type="password"
             value={p2}
             onChange={(e) => setP2(e.target.value)}
           />
