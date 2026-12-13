@@ -1425,3 +1425,13 @@ body::before {
   max-height: 86vh !important;
   overflow-y: auto !important;
 }
+
+/* Keep the public hero compact when the refresh status changes. */
+.eb-hero-banner {display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:18px 24px;align-items:center;}
+.eb-hero-banner>div {min-width:0;}
+.eb-hero-banner .eb-hero-stats {grid-column:1 / -1;}
+.eb-hero-banner>div:nth-child(2) {max-width:280px;justify-content:flex-end;}
+.eb-hero-banner [role="status"] {color:#e2e8f0!important;}
+.eb-hero-banner .btn {background:#fff;color:#14283e;border:1px solid #ced8e5;}
+.eb-role-chip {background:#fff!important;color:#14283e!important;border:1px solid #c7d2df;font-weight:700;}
+@media(max-width:640px){.eb-hero-banner {grid-template-columns:minmax(0,1fr);}.eb-hero-banner>div:nth-child(2){justify-content:flex-start;max-width:100%;}.eb-hero-stats{gap:8px;}}
