@@ -672,7 +672,8 @@ function RegistrarConsoleInner() {
         </div>
       </div>
 
-      <main id="main">
+      <main id="main" className="registrar-workspace">
+        <header className="workspace-header"><div><small>JDJS UNIVERSITY</small><strong>{REGISTRAR_NAV.find(n => n.id === route)?.label}</strong></div><span>Registrar Console</span></header>
         <div key={route} className="route-bar" aria-hidden="true" />
         <div key={`view-${route}`} className="view-enter">
         {route === "dashboard" && <RegistrarDashboardView state={state} />}

@@ -130,6 +130,7 @@ export function RegistrarCalendarView({
               Today
             </button>
           </div>
+          <strong role="status">{Object.values(byDay).reduce((sum, list) => sum + list.length, 0)} events in {MONTH_NAMES[month]} {year}</strong>
           <div className="cal-filter">
             <select
               value={filterClub}

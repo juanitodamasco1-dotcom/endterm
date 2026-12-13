@@ -111,32 +111,8 @@ export function ExecDonutBreakdown({
   centerLabel?: string;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const [detailIdx, setDetailIdx] = useState<number | null>(null);
-  const detailTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (detailTimerRef.current) clearTimeout(detailTimerRef.current);
-    };
-  }, []);
-
-  const handleEnter = (i: number) => {
-    setHoverIdx(i);
-    if (detailTimerRef.current) clearTimeout(detailTimerRef.current);
-    setDetailIdx(null);
-    detailTimerRef.current = setTimeout(() => {
-      setDetailIdx(i);
-    }, 1200);
-  };
-
-  const handleLeave = () => {
-    setHoverIdx(null);
-    setDetailIdx(null);
-    if (detailTimerRef.current) {
-      clearTimeout(detailTimerRef.current);
-      detailTimerRef.current = null;
-    }
-  };
+  const handleEnter = (i: number) => setHoverIdx(i);
+  const handleLeave = () => setHoverIdx(null);
   const total = data.reduce((a, d) => a + d.value, 0);
   const items = useMemo(
     () =>
@@ -182,6 +158,9 @@ export function ExecDonutBreakdown({
             style={{ transition: "opacity .15s ease", cursor: "pointer" }}
             onMouseEnter={() => handleEnter(i)}
             onMouseLeave={handleLeave}
+            tabIndex={0}
+            onFocus={() => handleEnter(i)}
+            onBlur={handleLeave}
           />
         );
         return { ang: a1, nodes: acc.nodes };
@@ -262,27 +241,9 @@ export function ExecDonutBreakdown({
         </text>
       </svg>
 
-      {detailIdx !== null && items[detailIdx] && (
-        <div
-          style={{
-            marginBottom: "10px",
-            padding: "8px 12px",
-            borderRadius: "8px",
-            background: "rgba(15, 23, 42, 0.92)",
-            border: "1px solid rgba(229, 173, 68, 0.4)",
-            color: "#f8fafc",
-            fontSize: "12px",
-          }}
-        >
-          <div style={{ fontWeight: 700, color: "#fbbf24" }}>
-            {items[detailIdx].label}
-          </div>
-          <div style={{ color: "#cbd5e1", marginTop: "2px" }}>
-            {items[detailIdx].value} {centerLabel || "records"} ({items[detailIdx].pct}% of total {total})
-          </div>
-        </div>
-      )}
-
+      {hoverIdx !== null && active && <div className="donut-callout" role="tooltip">
+        <strong>{active.value} events</strong><span>{active.label} ? {active.pct}% of total</span>
+      </div>}
       <div className="exec-breakdown">
         {items.map((d, i) => (
           <div
@@ -290,6 +251,9 @@ export function ExecDonutBreakdown({
             className={`exec-breakdown-row${hoverIdx === i ? " is-hover" : ""}`}
             onMouseEnter={() => handleEnter(i)}
             onMouseLeave={handleLeave}
+            tabIndex={0}
+            onFocus={() => handleEnter(i)}
+            onBlur={handleLeave}
           >
             <span className="exec-breakdown-left">
               <span

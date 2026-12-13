@@ -53,7 +53,7 @@ export function RegistrarClubsView({
           <h1>Clubs Registry</h1>
           <p>All officially approved clubs and their current standing.</p>
         </div>
-        <div className="head-actions" />
+        <div className="head-actions"><strong>{clubs.length} clubs ? {clubs.filter(c => c.status === "active").length} active</strong></div>
       </div>
 
       <div className="search-bar">
@@ -68,6 +68,7 @@ export function RegistrarClubsView({
       </div>
 
       <div className="card">
+        <p className="card-sub">{rows.length} of {clubs.length} clubs displayed</p>
         <div className={`table-wrap${isSearching ? " is-stale" : ""}`}>
           {!rows.length ? (
             <div className="empty">
