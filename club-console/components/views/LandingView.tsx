@@ -93,7 +93,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   const handleSignIn = async () => {
     const norm = normalizeEmail(email);
     if (reset && !mail) {
-      toast("Password recovery is being set up. Please contact the registrar for help.", true);
+      toast("Email recovery is temporarily unavailable. Please try again shortly.", true);
       return;
     }
     if (reset && pending && (password.trim().length < 6 || password !== confirmPassword)) {
@@ -212,8 +212,8 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       toast("Enter the six-digit code from your email.", true);
       return;
     }
-    if (mail && !await verify("register", adviserEmail, pw)) return;
-    const passwordHash = mail ? "" : await sha256Hex(pw);
+    if (!await verify("register", adviserEmail, pw)) return;
+    const passwordHash = "";
     const club: Club = {
       passwordHash,
       account: {
@@ -330,7 +330,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
           ) : (
             <>
               <p style={{ fontSize: "12.5px", color: "var(--ink-soft)", marginTop: 0 }}>
-                Create your account with an email and password. You&apos;ll complete your
+                Verify your email with a six-digit code to create your account. You&apos;ll complete your
                 club&apos;s registration details on the next step.
               </p>
               <div className="field">
@@ -373,7 +373,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                 loading={registering}
                 loadingText="Creating account…"
               >
-                {pending ? "Verify and create account" : mail ? "Verify email" : "Create account"}
+                {pending ? "Confirm code and create account" : "Send verification code"}
               </LoadingButton>
             </>
           )}
