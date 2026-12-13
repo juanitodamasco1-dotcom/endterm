@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import { readFormDraft, saveFormDraft } from "@/lib/formDraft";
+import React, { useEffect, useState } from "react";
 import { CATEGORIES, LOGO_SRC } from "@/lib/constants";
 import { fmtDateTime, getAccredList, isEmail, normalizeEmail, uid } from "@/lib/utils";
 import { recordAuditLog } from "@/lib/auditLog";
@@ -24,7 +25,9 @@ export function PendingShellView({
   onResubmit,
 }: PendingShellViewProps) {
   const { toast } = useToast();
-  const [reviseMode, setReviseMode] = useState(false);
+  const draftKey = "application-draft:" + club.account.application.adviserEmail;
+  const [draft] = useState(() => readFormDraft(draftKey, ["clubName","category","firstName","middleName","lastName","extName"]));
+  const [reviseMode, setReviseMode] = useState(!!draft);
   const [preview, setPreview] = useState<{ src: string; title: string } | null>(null);
 
   const app = club.account.application;
@@ -32,18 +35,25 @@ export function PendingShellView({
   const isUnregistered = club.account.status === "unregistered";
 
   const [detail, setDetail] = useState<ClubDetailValue>(() => ({
-    clubName: app.clubName || "",
-    category: app.category || CATEGORIES[0],
+    clubName: draft?.clubName || app.clubName || "",
+    category: draft?.category || app.category || CATEGORIES[0],
     adviser: {
-      firstName: app.adviserFirstName || "",
-      middleName: app.adviserMiddleName || "",
-      lastName: app.adviserLastName || "",
-      extName: app.adviserExtName || "",
+      firstName: draft?.firstName || app.adviserFirstName || "",
+      middleName: draft?.middleName || app.adviserMiddleName || "",
+      lastName: draft?.lastName || app.adviserLastName || "",
+      extName: draft?.extName || app.adviserExtName || "",
       email: app.adviserEmail || "",
     },
     description: app.description || "",
     accreditationPhotos: accred,
   }));
+
+  useEffect(() => {
+    saveFormDraft(draftKey, isUnregistered || reviseMode ? {
+      clubName: detail.clubName, category: detail.category, firstName: detail.adviser.firstName,
+      middleName: detail.adviser.middleName, lastName: detail.adviser.lastName, extName: detail.adviser.extName,
+    } : null);
+  }, [draftKey, isUnregistered, reviseMode, detail]);
 
   const handleResubmit = () => {
     const adviserEmail = normalizeEmail(detail.adviser.email);
@@ -133,6 +143,7 @@ export function PendingShellView({
         submittedAt: updatedClub.account.application.submittedAt,
       },
     });
+    saveFormDraft(draftKey, null);
     onResubmit(updatedClub, adviserEmail);
   };
 

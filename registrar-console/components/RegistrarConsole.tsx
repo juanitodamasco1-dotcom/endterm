@@ -1,5 +1,6 @@
 "use client";
 
+import { readFormDraft, saveFormDraft } from "@/lib/formDraft";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { RefreshDataButton } from "@/components/RefreshDataButton";
@@ -77,7 +78,8 @@ function RegistrarConsoleInner() {
   const [announcements, setAnnouncements] = useState<Announcement[]>(
     () => Store.read().announcements || []
   );
-  const [route, setRoute] = useState<RegistrarRouteId>("dashboard");
+  const [route, setRoute] = useState<RegistrarRouteId>(() => { const saved = readFormDraft("console-navigation", ["route"]); return REGISTRAR_NAV.find(n => n.id === saved?.route)?.id || "dashboard"; });
+  useEffect(() => { saveFormDraft("console-navigation", { route }); }, [route]);
 
   // Auth gate inputs
   const [pendingCode, setPendingCode] = useState(!!draft);

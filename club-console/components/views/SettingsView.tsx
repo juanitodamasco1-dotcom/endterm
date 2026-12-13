@@ -1,5 +1,6 @@
 "use client";
 
+import { readFormDraft, saveFormDraft } from "@/lib/formDraft";
 import React, { useEffect, useState } from "react";
 import { ROLES, YEAR_LEVELS } from "@/lib/constants";
 import { fmtDate, fullName, isEmail, normalizeEmail, todayStr, uid } from "@/lib/utils";
@@ -31,22 +32,24 @@ interface SettingsViewProps {
 
 export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
   const { toast } = useToast();
+  const draftKey = "member-draft:" + club.account.application.adviserEmail;
+  const [draft] = useState(() => readFormDraft(draftKey, ["firstName","middleName","lastName","extName","program","year","role","editingMemberId"]));
   const clubName = club.account.application.clubName;
 
   const [brandTitleInput, setBrandTitleInput] = useState(club.branding?.title || "");
   const [brandSubInput, setBrandSubInput] = useState(club.branding?.sub || "");
 
   const [memberSearch, setMemberSearch] = useState("");
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(!!draft);
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(draft?.editingMemberId || null);
   const [person, setPerson] = useState<PersonValue>({
-    firstName: "",
-    middleName: "",
-    lastName: "",
-    extName: "",
+    firstName: draft?.firstName || "",
+    middleName: draft?.middleName || "",
+    lastName: draft?.lastName || "",
+    extName: draft?.extName || "",
     email: "",
   });
-  const [program, setProgram] = useState("");
+  const [program, setProgram] = useState(draft?.program || "");
   const [catalog, setCatalog] = useState<{
     colleges: string[];
     courses: { id: string; name: string; college: string | null }[];
@@ -60,8 +63,13 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
       .catch(() => { if (!controller.signal.aborted) setCatalog(null); });
     return () => controller.abort();
   }, []);
-  const [year, setYear] = useState(YEAR_LEVELS[0]);
-  const [role, setRole] = useState(ROLES[ROLES.length - 1]);
+  const [year, setYear] = useState(draft?.year || YEAR_LEVELS[0]);
+  const [role, setRole] = useState(draft?.role || ROLES[ROLES.length - 1]);
+  useEffect(() => {
+    saveFormDraft(draftKey, modalOpen ? { firstName: person.firstName, middleName: person.middleName,
+      lastName: person.lastName, extName: person.extName, program, year, role, editingMemberId: editingMemberId || "" } : null);
+  }, [draftKey, modalOpen, person, program, year, role, editingMemberId]);
+
 
   const handleSaveBrand = () => {
     onUpdateClub({
@@ -124,6 +132,10 @@ export function SettingsView({ club, onUpdateClub }: SettingsViewProps) {
     }
     if (email && !isEmail(email)) {
       toast("Enter a valid email.", true);
+      return;
+    }
+    if (draft && editingMemberId && !email && club.members.find(m => m.id === editingMemberId)?.email) {
+      toast("Re-enter the member email before saving the recovered form.", true);
       return;
     }
     const data = {

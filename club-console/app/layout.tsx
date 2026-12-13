@@ -26,7 +26,8 @@ export const metadata: Metadata = {
   title: "Club Console",
   description: "JDJS University · Student Organizations",
   icons: {
-    icon: "/assets/favicon.png",
+    icon: "/assets/logo.png",
+    apple: "/assets/logo.png",
   },
 };
 

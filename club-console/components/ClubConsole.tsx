@@ -1,5 +1,6 @@
 "use client";
 
+import { readFormDraft, saveFormDraft } from "@/lib/formDraft";
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { RefreshDataButton } from "@/components/RefreshDataButton";
 import { LOGO_SRC, NAV_ITEMS } from "@/lib/constants";
@@ -88,7 +89,8 @@ function ClubConsoleInner() {
     };
   }, []);
   const [confirmLogout, setConfirmLogout] = useState(false);
-  const [route, setRoute] = useState<RouteId>("overview");
+  const [route, setRoute] = useState<RouteId>(() => { const saved = readFormDraft("console-navigation", ["route"]); return NAV_ITEMS.find(n => n.id === saved?.route)?.id || "overview"; });
+  useEffect(() => { saveFormDraft("console-navigation", { route }); }, [route]);
 
   useEffect(() => {
     return Store.subscribe(() => {

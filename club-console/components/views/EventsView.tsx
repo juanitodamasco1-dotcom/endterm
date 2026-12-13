@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import { readFormDraft, saveFormDraft } from "@/lib/formDraft";
+import React, { useEffect, useMemo, useState } from "react";
 import { CATEGORIES, MAX_EVENT_PHOTOS } from "@/lib/constants";
 import {
   compressImage,
@@ -54,30 +55,37 @@ export function EventsView({
   onAnnouncementsChange,
 }: EventsViewProps) {
   const { toast } = useToast();
-  const [subView, setSubView] = useState<"board" | "submissions">("board");
+  const draftKey = "event-draft:" + club.account.application.adviserEmail;
+  const [draft] = useState(() => readFormDraft(draftKey, ["eName","eCategory","eDate","eTarget","eStart","eEnd","eVenue","editingId"]));
+  const originalEvent = draft?.editingId ? club.events.find(e => e.id === draft.editingId) : undefined;
+  const [subView, setSubView] = useState<"board" | "submissions">(draft ? "submissions" : "board");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [reviewFilter, setReviewFilter] = useState<"all" | ReviewStatus>("all");
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(!!draft);
+  const [editingId, setEditingId] = useState<string | null>(draft?.editingId || null);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [confirmSubmitId, setConfirmSubmitId] = useState<string | null>(null);
   const [confirmSaveAndSubmit, setConfirmSaveAndSubmit] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   // Event Modal form state
-  const [eName, setEName] = useState("");
-  const [eCategory, setECategory] = useState(CATEGORIES[0]);
-  const [eDesc, setEDesc] = useState("");
-  const [eDate, setEDate] = useState("");
-  const [eTarget, setETarget] = useState("");
-  const [eStart, setEStart] = useState("");
-  const [eEnd, setEEnd] = useState("");
-  const [eVenue, setEVenue] = useState("");
-  const [eCollabs, setECollabs] = useState<Collaborator[]>([]);
-  const [eExternal, setEExternal] = useState("");
-  const [ePhotos, setEPhotos] = useState<string[]>([]);
-  const [eStatus, setEStatus] = useState<"" | "cancelled">("");
+  const [eName, setEName] = useState(draft?.eName || "");
+  const [eCategory, setECategory] = useState(draft?.eCategory || CATEGORIES[0]);
+  const [eDesc, setEDesc] = useState(originalEvent?.description || "");
+  const [eDate, setEDate] = useState(draft?.eDate || "");
+  const [eTarget, setETarget] = useState(draft?.eTarget || "");
+  const [eStart, setEStart] = useState(draft?.eStart || "");
+  const [eEnd, setEEnd] = useState(draft?.eEnd || "");
+  const [eVenue, setEVenue] = useState(draft?.eVenue || "");
+  const [eCollabs, setECollabs] = useState<Collaborator[]>(originalEvent?.collaborators || []);
+  const [eExternal, setEExternal] = useState((originalEvent?.externalPartners || []).join(", "));
+  const [ePhotos, setEPhotos] = useState<string[]>(originalEvent?.photos || []);
+  const [eStatus, setEStatus] = useState<"" | "cancelled">(originalEvent?.status === "cancelled" ? "cancelled" : "");
+
+  useEffect(() => {
+    saveFormDraft(draftKey, modalOpen ? { eName, eCategory, eDate, eTarget, eStart, eEnd, eVenue, editingId: editingId || "" } : null);
+  }, [draftKey, modalOpen, eName, eCategory, eDate, eTarget, eStart, eEnd, eVenue, editingId]);
 
   const otherApproved = allClubs.filter(
     (c) =>
@@ -652,9 +660,10 @@ export function EventsView({
       {/* Event Create / Edit Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)}>
         <h2>{editingId ? "Edit event" : "New event"}</h2>
+        {draft && <p role="status">Basic fields recovered. Unsaved descriptions, partner details and new uploads must be entered again. Review before saving.</p>}
         <div
           style={{
-            background: "rgba(15, 23, 42, 0.55)",
+            background: "#f1f5f9",
             border: "1px solid var(--line)",
             borderRadius: "10px",
             padding: "10px 12px",
@@ -662,38 +671,38 @@ export function EventsView({
             fontSize: "12.5px",
           }}
         >
-          <div style={{ fontWeight: 700, marginBottom: "6px", color: "#fbbf24" }}>
+          <div style={{ fontWeight: 700, marginBottom: "6px", color: "#825800" }}>
             Event Checklist
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 12px", marginBottom: "8px" }}>
-            <span style={{ color: eName.trim() ? "#4ade80" : "#f8fafc" }}>
+            <span style={{ color: eName.trim() ? "#176343" : "#24354d" }}>
               {eName.trim() ? "✓" : "○"} <b>Event name</b> (Required)
             </span>
-            <span style={{ color: eDate ? "#4ade80" : "#f8fafc" }}>
+            <span style={{ color: eDate ? "#176343" : "#24354d" }}>
               {eDate ? "✓" : "○"} <b>Date</b> (Required)
             </span>
           </div>
-          <div style={{ color: "var(--muted)", fontSize: "11.5px", lineHeight: 1.5, display: "flex", flexWrap: "wrap", gap: "6px 10px" }}>
-            <span style={{ fontWeight: 700, color: "#cbd5e1" }}>Optional:</span>
-            <span style={{ color: eCategory ? "#4ade80" : "var(--muted)" }}>
+          <div style={{ color: "#52647a", fontSize: "11.5px", lineHeight: 1.5, display: "flex", flexWrap: "wrap", gap: "6px 10px" }}>
+            <span style={{ fontWeight: 700, color: "#52647a" }}>Optional:</span>
+            <span style={{ color: eCategory ? "#176343" : "#52647a" }}>
               {eCategory ? "✓" : "○"} Category
             </span>
-            <span style={{ color: eDesc.trim() ? "#4ade80" : "var(--muted)" }}>
+            <span style={{ color: eDesc.trim() ? "#176343" : "#52647a" }}>
               {eDesc.trim() ? "✓" : "○"} Description
             </span>
-            <span style={{ color: eStart || eEnd ? "#4ade80" : "var(--muted)" }}>
+            <span style={{ color: eStart || eEnd ? "#176343" : "#52647a" }}>
               {eStart || eEnd ? "✓" : "○"} Start &amp; End time
             </span>
-            <span style={{ color: eTarget.trim() ? "#4ade80" : "var(--muted)" }}>
+            <span style={{ color: eTarget.trim() ? "#176343" : "#52647a" }}>
               {eTarget.trim() ? "✓" : "○"} Target participants
             </span>
-            <span style={{ color: eVenue.trim() ? "#4ade80" : "var(--muted)" }}>
+            <span style={{ color: eVenue.trim() ? "#176343" : "#52647a" }}>
               {eVenue.trim() ? "✓" : "○"} Venue
             </span>
-            <span style={{ color: eCollabs.length > 0 ? "#4ade80" : "var(--muted)" }}>
+            <span style={{ color: eCollabs.length > 0 ? "#176343" : "#52647a" }}>
               {eCollabs.length > 0 ? "✓" : "○"} Collaborating clubs
             </span>
-            <span style={{ color: ePhotos.length > 0 ? "#4ade80" : "var(--muted)" }}>
+            <span style={{ color: ePhotos.length > 0 ? "#176343" : "#52647a" }}>
               {ePhotos.length > 0 ? "✓" : "○"} Photos
             </span>
           </div>
