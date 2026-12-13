@@ -45,7 +45,9 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       if (body.pending) {
         setPending(true);
         setCode("");
-        toast("Check your email for a six-digit code. It expires in 10 minutes.");
+        toast(action === "reset"
+          ? "If this email has a Club account, a reset code has been sent. Check your inbox and spam folder."
+          : "Check your email for a six-digit code. It expires in 10 minutes.");
         return false;
       }
       setPending(false);
@@ -92,8 +94,8 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
 
   const handleSignIn = async () => {
     const norm = normalizeEmail(email);
-    if (reset && !mail) {
-      toast("Email recovery is temporarily unavailable. Please try again shortly.", true);
+    if (reset && !isEmail(norm)) {
+      toast("Enter the email used for your Club account.", true);
       return;
     }
     if (reset && pending && (password.trim().length < 6 || password !== confirmPassword)) {
@@ -104,7 +106,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       toast("Enter the six-digit code from your email.", true);
       return;
     }
-    if (mail) {
+    if (mail || reset) {
       if (await verify(reset ? "reset" : "login", norm, password)) {
         setPassword("");
         onSignIn(norm);
@@ -308,9 +310,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                 <PasswordInput id="confirmResetPassword" autoComplete="new-password"
                   value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
               </div>}
-              {reset && !mail && <p role="status">
-                Password recovery is being set up. Please contact the registrar for help.
-              </p>}
+              {reset && !pending && <p>Enter your registered Club email to receive a reset code. New accounts must verify their email under Register a club first.</p>}
               {codeField}
               <LoadingButton
                 className="btn primary"
@@ -319,7 +319,7 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
                 onClick={() => runSignIn()}
                 loading={signingIn}
                 loadingText="Signing in…"
-                disabled={signInCooldown > 0 || (reset && !mail)}
+                disabled={signInCooldown > 0}
               >
                 {reset ? (pending ? "Reset password" : "Send reset code") : pending ? "Verify and sign in" : signInCooldown > 0 ? `Wait ${signInCooldown}s…` : "Sign in"}
               </LoadingButton>
