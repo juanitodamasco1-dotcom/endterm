@@ -29,9 +29,12 @@ const errors: Record<number, string> = {
   503: "JDJS access is unavailable. Please try again.",
 };
 
-export function denied(status = 503) {
+export function denied(status = 503, reason?: "SIGN_IN_FAILED" | "SITE_ACCESS_DENIED") {
   const code = Object.hasOwn(errors, status) ? status : 503;
-  return NextResponse.json({ error: errors[code] }, {
+  const error = reason === "SIGN_IN_FAILED"
+    ? "JDJS did not accept this email and password. Use your JDJS account assigned to Club Event Facilitation."
+    : errors[code];
+  return NextResponse.json({ error, code: reason || (code === 401 ? "SESSION_REQUIRED" : "ADMIN_ACCESS_UNAVAILABLE") }, {
     status: code, headers: { "Cache-Control": "private, no-store" },
   });
 }
@@ -76,13 +79,24 @@ export async function signIn(email: string, password: string, code?: string) {
       method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
-    if (response.status !== 200) return denied(response.status);
+    if (response.status !== 200) {
+      console.info("Admin sign-in denied", { stage: "jdjs_credentials", status: response.status });
+      return denied(response.status, response.status === 401 ? "SIGN_IN_FAILED"
+        : response.status === 403 ? "SITE_ACCESS_DENIED" : undefined);
+    }
     const { admin, accessToken, expiresIn } = await response.json();
     if (!validAdmin(admin) || typeof accessToken !== "string" || !accessToken.trim() ||
         !Number.isSafeInteger(expiresIn) || expiresIn <= 0) return denied();
 
     if (enabled) {
       const result = await challenge(email, "jdjs.login", code);
+      if (result?.status === 401) {
+        console.info("Admin sign-in denied", { stage: "email_code", status: 401 });
+        return NextResponse.json({
+          error: "The email code is invalid or expired. Request a new code and try again.",
+          code: "INVALID_EMAIL_CODE",
+        }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
+      }
       if (result) return result;
     }
     const expires = started + expiresIn * 1000;
