@@ -110,6 +110,8 @@ export function syncSharedIntoRegistrar(base: RegistrarState): RegistrarState {
         shared: true,
         id: appId,
         clubEmail: ap.adviserEmail,
+        accreditationPhotos: ap.accreditationPhotos || [],
+        accreditationProof: ap.accreditationProof || null,
         clubName: ap.clubName,
         category: ap.category,
         description: ap.description || "",

@@ -19,6 +19,10 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
   const requestKey=useRef("");
   const completionKey=useRef("");
   const lock=useRef(false);
+  const actionVersion=useRef(0);
+  const completing=useRef(false);
+  const [checking,setChecking]=useState(false);
+  const [lastChecked,setLastChecked]=useState("");
   async function call(body?:unknown,key?:string,signal?:AbortSignal) {
     const timeout=AbortSignal.timeout(30000);
     const response=await fetch("/api/auth/password-change",{method:body?"POST":"GET",cache:"no-store",signal:signal?AbortSignal.any([signal,timeout]):timeout,
@@ -29,10 +33,19 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     return data;
   }
   useEffect(()=>{
-    const controller=new AbortController();
-    call(undefined,undefined,controller.signal).then(data=>setCurrent(data.request))
-      .catch(error=>{if(!controller.signal.aborted)setMessage(error.message);});
-    return ()=>controller.abort();
+    const controller=new AbortController();let inFlight=false;
+    async function check(){
+      if(inFlight||lock.current||completing.current||document.visibilityState!=="visible")return;
+      inFlight=true;const version=actionVersion.current;setChecking(true);
+      try{
+        const data=await call(undefined,undefined,controller.signal);
+        if(!controller.signal.aborted&&!lock.current&&version===actionVersion.current){setCurrent(data.request);setLastChecked(new Date().toLocaleTimeString());}
+      }catch(error){if(!controller.signal.aborted&&!lock.current&&version===actionVersion.current)setMessage(error instanceof Error?error.message:"Unable to check approval status.");}
+      finally{inFlight=false;if(!controller.signal.aborted)setChecking(false);}
+    }
+    void check();const timer=setInterval(()=>void check(),15000);
+    window.addEventListener("focus",check);document.addEventListener("visibilitychange",check);
+    return()=>{controller.abort();clearInterval(timer);window.removeEventListener("focus",check);document.removeEventListener("visibilitychange",check);};
   },[]);
   const approved=current?.status==="approved" && Date.parse(current.expiresAt||"")>now;
   const remaining=Math.max(0,Math.ceil((resendAt-now)/1000));
@@ -43,9 +56,9 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     if(action==="complete" && passwordProblems.length){setMessage("Password needs: "+passwordProblems.join(", ")+".");return;}
     if(action==="complete" && password!==confirm){setMessage("Passwords must match.");return;}
     if(action==="request"&&!reason.trim()){setMessage("Enter a request reason.");return;}
-    lock.current=true;setBusy(true);setActiveAction(action);setMessage("");
+    actionVersion.current++;lock.current=true;setBusy(true);setActiveAction(action);setMessage("");
     try{
-      if(action==="status"){const data=await call();setCurrent(data.request);setSent(false);setPassword("");setConfirm("");setCode("");setMessage(data.request?"Approval status updated.":"No active request was found in JDJS.");}
+      if(action==="status"){const data=await call();setCurrent(data.request);setLastChecked(new Date().toLocaleTimeString());setMessage(data.request?"Approval status updated.":"No active request was found in JDJS.");}
       if(action==="request"){
         requestKey.current ||= crypto.randomUUID();
         const data=await call({action,reason},requestKey.current);setCurrent(data.request);
@@ -55,6 +68,7 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
         await call({action,id:current!.id});setResendAt(Date.now()+30000);setSent(true);setMessage("Code sent to your JDJS account email. Check inbox and spam.");
       }
       if(action==="complete"){
+        completing.current=true;
         completionKey.current ||= crypto.randomUUID();
         await call({action,id:current!.id,password,code},completionKey.current);
         setPassword("");setConfirm("");setCode("");onCompleted();
@@ -63,12 +77,12 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     finally{lock.current=false;setBusy(false);setActiveAction(null);}
   }
   return <section className="card settings-password">
-    <span className="settings-eyebrow">SECURITY</span><h2>Change Password</h2><p>Protect your JDJS account with an approved password update.</p><hr className="security-divider"/><ol className="password-steps" aria-label="Password change steps"><li className={current?"done":"active"}>Request</li><li className={approved?"done":current?.status==="pending"?"active":""}>Approval</li><li className={sent?"done":approved?"active":""}>Email code</li><li>New password</li></ol>
-    <p>Your JDJS Super Admin must approve the request before you can change your password.</p>
+    <span className="settings-eyebrow">SECURITY</span><h2>Change Password</h2><p>Protect your JDJS account with an approved password update.</p><hr className="security-divider"/><ol className="password-steps" aria-label="Password change steps"><li className={current?"done":"active"}>Request</li><li className={approved?"done":current?.status==="pending"?"active":""}>Approval</li><li className={approved?"active":""}>New password</li><li className={sent?"done":""}>Email code</li></ol>
+    <p className={current?.status==="pending"?"approval-warning":""}>Your JDJS Super Admin must approve the request before you can change your password.</p>
     <p role="status" aria-live="polite" className={message?"password-request-feedback":""}>{message}</p>
     <p>Status: <strong>{current?.status||"No request loaded"}</strong>{current?.expiresAt&&<> · Expires {new Date(current.expiresAt).toLocaleString()}</>}</p>
     {current?.decisionReason&&<p>Decision: {current.decisionReason}</p>}
-    <button className="btn small" disabled={busy} onClick={()=>void run("status")}>Check approval status</button>
+    <div className="approval-refresh-row"><button className="btn small" disabled={busy||checking} onClick={()=>void run("status")}>{checking?"Checking approval...":"Check now"}</button><span role="status">Auto-refreshes every 15 seconds{lastChecked?" · Checked "+lastChecked:""}</span></div>
     {(!current||["rejected","expired","completed"].includes(current.status))&&<div className="field" style={{marginTop:16}}>
       <label htmlFor="passwordReason">Reason for requesting a change</label>
       <textarea id="passwordReason" maxLength={1000} value={reason} onChange={e=>{setReason(e.target.value);requestKey.current="";}} disabled={busy}/>
@@ -80,13 +94,13 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     {current?.status==="pending"&&<p>Approval is pending. Password changes are locked.</p>}
     {approved&&<>
       <p>Approval received. Verify your JDJS inbox before completing the change.</p>
-      <button className="btn" disabled={busy||remaining>0} onClick={()=>void run("code")}>{remaining>0?"Resend in "+remaining+"s":sent?"Resend code":"Send verification code"}</button>
-      <p>Use at least 12 characters including uppercase, lowercase, a number and a symbol. Maximum 72 UTF-8 bytes. Passwords and codes are never saved in recovery drafts.</p>
+      <div className={"password-rule-panel "+(passwordProblems.length?"needs-attention":"requirements-met")} role="note"><strong>Required password rules</strong><p>At least 12 characters with uppercase, lowercase, a number and a symbol. Maximum 72 UTF-8 bytes.</p><p>Passwords and codes are never saved in recovery drafts.</p></div>
       <div className="password-fields-grid"><div className="field"><label htmlFor="approvedPassword">New password</label>
         <PasswordInput id="approvedPassword" autoComplete="new-password" value={password} disabled={busy} onChange={e=>setPassword(e.target.value)}/></div>
       <div className="field"><label htmlFor="approvedConfirm">Confirm new password</label>
         <PasswordInput id="approvedConfirm" autoComplete="new-password" value={confirm} disabled={busy} onChange={e=>setConfirm(e.target.value)}/></div></div>
-      {password&&<p role="status" className="password-requirements">{passwordProblems.length?"Still needed: "+passwordProblems.join(", "):"Password meets the requirements."}</p>}
+      {password&&<p role="status" className={"password-requirements "+(passwordProblems.length?"needs-attention":"requirements-met")}>{passwordProblems.length?"Still needed: "+passwordProblems.join(", "):"Password meets the requirements."}</p>}
+      <div className="verification-send-row"><button className="btn" disabled={busy||remaining>0} onClick={()=>void run("code")}>{remaining>0?"Resend in "+remaining+"s":sent?"Resend code":"Send verification code"}</button><span>Email verification is required before the password can change.</span></div>
       <div className="field"><label htmlFor="approvedCode">Six-digit email code</label>
         <input id="approvedCode" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={6} disabled={busy} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></div>
       <button className="btn primary security-submit" disabled={busy||password.length<12||password!==confirm||code.length!==6}

@@ -20,6 +20,8 @@ export interface RegistrarApplication {
   shared?: boolean;
   id: string;
   clubEmail?: string;
+  accreditationPhotos?: string[];
+  accreditationProof?: string | null;
   clubName: string;
   category: string;
   description: string;

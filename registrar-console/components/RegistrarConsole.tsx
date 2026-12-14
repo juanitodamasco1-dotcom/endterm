@@ -362,6 +362,8 @@ function RegistrarConsoleInner() {
   };
 
   const handleRejectApp = (a: RegistrarApplication, reason: string) => {
+    reason = reason.trim();
+    if (!reason) { toast("Enter a reason for rejecting this application.", true); return; }
     const when = new Date().toISOString();
     let next = state;
     if (a.shared) {

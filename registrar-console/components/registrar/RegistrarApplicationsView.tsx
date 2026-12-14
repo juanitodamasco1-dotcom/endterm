@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { fmtDateTime, fullName } from "@/lib/utils";
+import { fmtDateTime, fullName, getAccredList } from "@/lib/utils";
 import { useFastSearch } from "@/lib/search";
 import { RegistrarApplication } from "@/types/registrar";
 import { Modal } from "@/components/Modal";
@@ -35,6 +35,9 @@ export function RegistrarApplicationsView({
   onApprove,
   onReject,
 }: RegistrarApplicationsViewProps) {
+  const [rejectionReason,setRejectionReason]=useState("");
+  const [rejectMode,setRejectMode]=useState(false);
+  const [preview,setPreview]=useState<string|null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -65,8 +68,8 @@ export function RegistrarApplicationsView({
   }, 450);
 
   const [runReject, rejecting] = useAsyncAction((a: RegistrarApplication) => {
-    const reason =
-      prompt("Reason for rejecting this application:") || "No reason given.";
+    const reason = rejectionReason.trim();
+    if (!reason) return;
     onReject(a, reason);
     setViewingId(null);
   }, 450);
@@ -148,7 +151,7 @@ export function RegistrarApplicationsView({
                         <button
                           type="button"
                           className="btn small"
-                          onClick={() => setViewingId(a.id)}
+                          onClick={() => { setViewingId(a.id);setRejectMode(false);setRejectionReason("");setPreview(null); }}
                         >
                           View
                         </button>
@@ -213,6 +216,17 @@ export function RegistrarApplicationsView({
                 {viewing.description}
               </p>
             )}
+            <section className="application-proof"><h3>Uploaded accreditation pictures</h3>
+              {getAccredList(viewing).length ? <div className="application-proof-grid">{getAccredList(viewing).map((src,i)=><button type="button" className="application-proof-photo" key={i} onClick={()=>setPreview(src)} aria-label={"Enlarge accreditation picture "+(i+1)}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={src} alt={"Club accreditation picture "+(i+1)}/>
+              </button>)}</div> : <p className="approval-warning">No accreditation picture was uploaded. The club must provide its picture before approval.</p>}
+              {preview&&<div className="application-proof-preview">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={preview} alt="Enlarged club accreditation"/><button type="button" className="btn small" onClick={()=>setPreview(null)}>Close picture</button>
+              </div>}
+            </section>
+            {viewing.status === "pending" && rejectMode && <div className="field"><label htmlFor="applicationRejectionReason">Reason for rejection *</label><textarea id="applicationRejectionReason" required maxLength={1000} value={rejectionReason} onChange={e=>setRejectionReason(e.target.value)} placeholder="Explain what the club must correct." disabled={rejecting}/><p className="hint">This reason will be shown to the club and saved in the activity log.</p></div>}
             {viewing.status === "pending" ? (
               <div className="modal-actions">
                 <button
@@ -224,15 +238,17 @@ export function RegistrarApplicationsView({
                 </button>
                 <LoadingButton
                   className="btn danger"
-                  onClick={() => runReject(viewing)}
+                  onClick={() => rejectMode ? runReject(viewing) : setRejectMode(true)}
+                  disabled={approving || (rejectMode && !rejectionReason.trim())}
                   loading={rejecting}
                   loadingText="Rejecting…"
                 >
-                  Reject
+                  {rejectMode ? "Confirm rejection" : "Reject"}
                 </LoadingButton>
                 <LoadingButton
                   className="btn primary"
                   onClick={() => runApprove(viewing)}
+                  disabled={rejecting || !getAccredList(viewing).length}
                   loading={approving}
                   loadingText="Approving…"
                 >
