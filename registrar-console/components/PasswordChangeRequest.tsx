@@ -12,6 +12,7 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
   const [confirm,setConfirm]=useState("");
   const [code,setCode]=useState("");
   const [sent,setSent]=useState(false);
+  const [resendAt,setResendAt]=useState(0);
   const [busy,setBusy]=useState(false);
   const [activeAction,setActiveAction]=useState<string|null>(null);
   const [message,setMessage]=useState("");
@@ -24,7 +25,7 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
       headers:body?{"Content-Type":"application/json",...(key?{"Idempotency-Key":key}:{})}:undefined,
       ...(body?{body:JSON.stringify(body)}:{})});
     const data=await response.json();
-    if(!response.ok) throw Error(data.error||"Request unavailable.");
+    if(!response.ok) { throw Object.assign(new Error(data.error||"Request unavailable."),{retryAfter:response.status===429?60:0}); }
     return data;
   }
   useEffect(()=>{
@@ -34,8 +35,12 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     return ()=>controller.abort();
   },[]);
   const approved=current?.status==="approved" && Date.parse(current.expiresAt||"")>now;
+  const remaining=Math.max(0,Math.ceil((resendAt-now)/1000));
+  const passwordProblems=[password.length<12?"12 characters":null,!/[A-Z]/.test(password)?"uppercase letter":null,!/[a-z]/.test(password)?"lowercase letter":null,!/[0-9]/.test(password)?"number":null,!/[^A-Za-z0-9\s]/.test(password)?"symbol (such as ! or @)":null,new TextEncoder().encode(password).length>72?"maximum 72 UTF-8 bytes":null].filter(Boolean);
   async function run(action:"status"|"request"|"code"|"complete"){
     if(lock.current)return;
+    if(action==="code" && remaining>0)return;
+    if(action==="complete" && passwordProblems.length){setMessage("Password needs: "+passwordProblems.join(", ")+".");return;}
     if(action==="complete" && password!==confirm){setMessage("Passwords must match.");return;}
     if(action==="request"&&!reason.trim()){setMessage("Enter a request reason.");return;}
     lock.current=true;setBusy(true);setActiveAction(action);setMessage("");
@@ -47,21 +52,21 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
         setMessage("Request recorded in JDJS. Wait for your JDJS Super Admin to approve it.");
       }
       if(action==="code"){
-        await call({action,id:current!.id});setSent(true);setMessage("Code sent to your JDJS account email. Check inbox and spam.");
+        await call({action,id:current!.id});setResendAt(Date.now()+30000);setSent(true);setMessage("Code sent to your JDJS account email. Check inbox and spam.");
       }
       if(action==="complete"){
         completionKey.current ||= crypto.randomUUID();
         await call({action,id:current!.id,password,code},completionKey.current);
         setPassword("");setConfirm("");setCode("");onCompleted();
       }
-    }catch(error){setMessage((error instanceof Error?error.message:"Connection interrupted.")+" If the response was lost, retry with exactly the same entries.");}
+    }catch(error){if(error && typeof error==="object" && "retryAfter" in error && typeof error.retryAfter==="number" && error.retryAfter>0)setResendAt(Date.now()+error.retryAfter*1000);setMessage((error instanceof Error?error.message:"Connection interrupted.")+" If the response was lost, retry with exactly the same entries.");}
     finally{lock.current=false;setBusy(false);setActiveAction(null);}
   }
   return <section className="card settings-password">
-    <span className="settings-eyebrow">PASSWORD MANAGEMENT</span><h2>Request a password change</h2><ol className="password-steps" aria-label="Password change steps"><li className={current?"done":"active"}>Request</li><li className={approved?"done":current?.status==="pending"?"active":""}>Approval</li><li className={sent?"done":approved?"active":""}>Email code</li><li>New password</li></ol>
+    <span className="settings-eyebrow">SECURITY</span><h2>Change Password</h2><p>Protect your JDJS account with an approved password update.</p><hr className="security-divider"/><ol className="password-steps" aria-label="Password change steps"><li className={current?"done":"active"}>Request</li><li className={approved?"done":current?.status==="pending"?"active":""}>Approval</li><li className={sent?"done":approved?"active":""}>Email code</li><li>New password</li></ol>
     <p>Your JDJS Super Admin must approve the request before you can change your password.</p>
     <p role="status" aria-live="polite" className={message?"password-request-feedback":""}>{message}</p>
-    <p>Status: <strong>{current?.status||"No request loaded"}</strong>{current?.expiresAt&&<> ? Expires {new Date(current.expiresAt).toLocaleString()}</>}</p>
+    <p>Status: <strong>{current?.status||"No request loaded"}</strong>{current?.expiresAt&&<> · Expires {new Date(current.expiresAt).toLocaleString()}</>}</p>
     {current?.decisionReason&&<p>Decision: {current.decisionReason}</p>}
     <button className="btn small" disabled={busy} onClick={()=>void run("status")}>Check approval status</button>
     {(!current||["rejected","expired","completed"].includes(current.status))&&<div className="field" style={{marginTop:16}}>
@@ -75,15 +80,16 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     {current?.status==="pending"&&<p>Approval is pending. Password changes are locked.</p>}
     {approved&&<>
       <p>Approval received. Verify your JDJS inbox before completing the change.</p>
-      <button className="btn" disabled={busy} onClick={()=>void run("code")}>{sent?"Resend code":"Send verification code"}</button>
+      <button className="btn" disabled={busy||remaining>0} onClick={()=>void run("code")}>{remaining>0?"Resend in "+remaining+"s":sent?"Resend code":"Send verification code"}</button>
       <p>Use at least 12 characters including uppercase, lowercase, a number and a symbol. Maximum 72 UTF-8 bytes. Passwords and codes are never saved in recovery drafts.</p>
-      <div className="field"><label htmlFor="approvedPassword">New password</label>
+      <div className="password-fields-grid"><div className="field"><label htmlFor="approvedPassword">New password</label>
         <PasswordInput id="approvedPassword" autoComplete="new-password" value={password} disabled={busy} onChange={e=>setPassword(e.target.value)}/></div>
       <div className="field"><label htmlFor="approvedConfirm">Confirm new password</label>
-        <PasswordInput id="approvedConfirm" autoComplete="new-password" value={confirm} disabled={busy} onChange={e=>setConfirm(e.target.value)}/></div>
+        <PasswordInput id="approvedConfirm" autoComplete="new-password" value={confirm} disabled={busy} onChange={e=>setConfirm(e.target.value)}/></div></div>
+      {password&&<p role="status" className="password-requirements">{passwordProblems.length?"Still needed: "+passwordProblems.join(", "):"Password meets the requirements."}</p>}
       <div className="field"><label htmlFor="approvedCode">Six-digit email code</label>
         <input id="approvedCode" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={6} disabled={busy} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></div>
-      <button className="btn primary" disabled={busy||password.length<12||password!==confirm||code.length!==6}
+      <button className="btn primary security-submit" disabled={busy||password.length<12||password!==confirm||code.length!==6}
         onClick={()=>void run("complete")}>{busy?"Working...":"Change approved password"}</button>
     </>}
   </section>;

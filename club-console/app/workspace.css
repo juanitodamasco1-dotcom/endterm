@@ -61,3 +61,5 @@
 @media(max-width:900px){.notice-panel{left:auto;right:16px;top:140px;bottom:auto}.console-notifications{max-width:240px}}
 
 .club-workspace .card-title{color:#192738}.club-workspace .card-sub{color:#617084}.club-workspace .card{padding:24px}.club-workspace .field label{font-weight:600}
+
+.security-card{padding:32px!important;border-radius:20px!important}.security-card .field-row{display:grid;grid-template-columns:1fr 1fr;gap:20px}.security-card input{min-height:48px;border-radius:14px!important}.security-card .security-divider{border:0;border-top:1px solid #e1e6ed;margin:24px 0}.security-card .security-submit{display:block;margin:24px 0 0 auto;background:#142236!important;color:#fff!important;padding:14px 24px;border-radius:14px}.security-card .settings-eyebrow{font-size:11px;color:#926713;font-weight:800;letter-spacing:.1em}@media(max-width:700px){.security-card .field-row{grid-template-columns:1fr}}

@@ -11,7 +11,7 @@ export type Notice =
   | { kind: "reset" | "otp"; code: string }
   | { kind: "verification"; code: string };
 
-export function renderNotice(n: Notice): { subject: string; text: string } {
+export function renderNotice(n: Notice): { subject: string; text: string; html?: string } {
   switch (n.kind) {
     case "registration": return { subject: "Club application received", text: `We received the application for ${n.club}. Please await registrar review.` };
     case "accreditation": return { subject: `Club application ${n.approved ? "approved" : "rejected"}`, text: `Your application for ${n.club} was ${n.approved ? "approved" : "rejected"}.\n${n.note || ""}` };
@@ -26,7 +26,11 @@ export function renderNotice(n: Notice): { subject: string; text: string } {
     case "otp":
     case "verification": {
       const subject = { reset: "Password reset code", otp: "Sign-in code", verification: "Email verification code" }[n.kind];
-      return { subject, text: subject + " for Club Console: " + n.code + ". This code expires in 10 minutes. Never share it. Ignore this email if you did not request it." };
+      const intro = n.kind === "verification" ? "Verify your email to finish creating your Club account." : n.kind === "reset" ? "Enter this code to verify your inbox and reset your Club account password." : "Enter this code to verify your inbox and finish signing in.";
+      const code = n.code.replace(/[^0-9]/g, "");
+      const ending = "The code expires in 10 minutes. If you did not request this, do not share the code and contact your JDJS administrator.";
+      return { subject: "JDJS Club " + subject.toLowerCase(), text: intro + "\n\n" + code + "\n\n" + ending,
+        html: '<!doctype html><html><body style="margin:0;background:#fff;color:#172638;font:16px Arial,sans-serif"><main style="max-width:600px;margin:32px auto;padding:24px"><p style="font-weight:bold">JDJS University</p><h1 style="font-size:22px">'+subject+'</h1><p style="line-height:1.6">'+intro+'</p><p>Use the code below to continue:</p><p style="font:bold 36px monospace;letter-spacing:8px;margin:40px 0">'+code+'</p><p style="line-height:1.6">'+ending+'</p></main></body></html>' };
     }
   }
 }

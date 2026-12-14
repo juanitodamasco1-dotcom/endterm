@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PasswordInput } from "./PasswordInput";
 import { LoadingButton } from "./Loading";
 import { useToast } from "./ToastProvider";
@@ -13,6 +13,10 @@ export function ChangePassword({ email }: { email: string }) {
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [now,setNow]=useState(()=>Date.now());
+  const [resendAt,setResendAt]=useState(0);
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  const remaining=Math.max(0,Math.ceil((resendAt-now)/1000));
   const available = process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true";
 
   async function submit() {
@@ -31,8 +35,9 @@ export function ChangePassword({ email }: { email: string }) {
         body: JSON.stringify({ email, action: "change", currentPassword: current, password, code: pending ? code : "" }),
       });
       const body = await response.json();
-      if (!response.ok) return toast(body.error || "Password change failed.", true);
+      if (!response.ok) { if(response.status===429)setResendAt(Date.now()+60000); return toast(body.error || "Password change failed.", true); }
       if (body.pending) {
+        setResendAt(Date.now()+30000);
         setPending(true);
         setCode("");
         toast("Enter the code sent to " + email + ".");
@@ -49,8 +54,8 @@ export function ChangePassword({ email }: { email: string }) {
   }
 
   return (
-    <section className="card" style={{ marginBottom: 24 }}>
-      <h2 className="card-title">Change password</h2>
+    <section className="card security-card" style={{ marginBottom: 24 }}>
+      <span className="settings-eyebrow">SECURITY</span><h2 className="card-title">Change Password</h2><hr className="security-divider"/>
       <p>Confirm the change with a code sent to {email}.</p>
       {!available && <p role="status">Email verification is being set up. Please contact the registrar for help.</p>}
       <div className="field">
@@ -75,10 +80,10 @@ export function ChangePassword({ email }: { email: string }) {
         <input id="changeCode" autoComplete="one-time-code" inputMode="numeric" maxLength={6}
           value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
         <p>Expires in ten minutes. Check your Gmail inbox and spam folder.</p>
-        <button type="button" className="btn" disabled={busy}
-          onClick={() => { setPending(false); setCode(""); }}>Start over or request another code</button>
+        <button type="button" className="btn" disabled={busy||remaining>0}
+          onClick={() => { setPending(false); setCode(""); }}>{remaining>0?"Resend available in "+remaining+"s":"Start over or request another code"}</button>
       </div>}
-      <LoadingButton className="btn primary" loading={busy} disabled={!available || busy}
+      <LoadingButton className="btn primary security-submit" loading={busy} disabled={!available || busy}
         onClick={() => void submit()}>{pending ? "Confirm password change" : "Send verification code"}</LoadingButton>
     </section>
   );

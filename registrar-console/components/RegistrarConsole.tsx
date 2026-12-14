@@ -89,6 +89,7 @@ function RegistrarConsoleInner() {
   const [mode, setMode] = useState<"loading" | "jdjs">("loading");
   const [admin, setAdmin] = useState<{ id: string; username: string; expires: number } | null>(null);
   const signedIn = !!admin;
+  const [passwordChanged,setPasswordChanged]=useState(false);
   const [passwordNotice,setPasswordNotice]=useState<{id:string;expiresAt:string}|null>(null);
   useEffect(()=>{
     if(!admin)return;
@@ -107,7 +108,7 @@ function RegistrarConsoleInner() {
         const body = await response.json();
         if (controller.signal.aborted) return;
         setMode("jdjs");
-        if (response.ok && body.id && body.expires > Date.now()) setAdmin(body);
+        if (response.ok && body.id && body.expires > Date.now()) { setPasswordChanged(false); setAdmin(body); }
         else if (!response.ok && response.status !== 401) toast(body.error || "Sign in again.", true);
       } catch {
         if (!controller.signal.aborted) {
@@ -529,6 +530,7 @@ function RegistrarConsoleInner() {
               </div>
             </div>
             <div className="card">
+              {passwordChanged&&<div className="password-success" role="status"><strong>Password Changed</strong><p>Sign in with your new JDJS password.</p></div>}
               <h2 className="auth-title">Staff sign in</h2>
               <p className="auth-sub">
                 For registrar and student-affairs staff only.
@@ -683,8 +685,8 @@ function RegistrarConsoleInner() {
           <div className="settings-layout">
             <aside className="card settings-account"><span className="settings-eyebrow">ACCOUNT & SECURITY</span><div className="settings-avatar">{admin.username.slice(0,1).toUpperCase()}</div><h2>{admin.username}</h2><p>Registrar Console administrator</p><span className="settings-connected">Connected to JDJS</span><hr/><h3>Password protection</h3><p>Changes require JDJS Super Admin approval and verification of your account email.</p><p>Your current password is never displayed or stored by this console.</p></aside>
           <PasswordChangeRequest onCompleted={() => {
-            setAdmin(null);setRoute("dashboard");
-            toast("Password changed. Sign in again with your new JDJS password.");
+            setPasswordChanged(true);setAdmin(null);setRoute("dashboard");
+            toast("Password Changed. Sign in again with your new JDJS password.");
           }} />
           </div>
         )}

@@ -130,8 +130,8 @@ export function RegistrarLogsView() {
         ) : filtered.length === 0 ? (
           <p style={{ color: "var(--muted)" }}>No activity log entries found.</p>
         ) : (
-          <div className="table-wrap">
-            <table className="table">
+          <div className="table-wrap audit-table-wrap">
+            <table className="table audit-table">
               <thead>
                 <tr>
                   <th>Time</th>
@@ -155,7 +155,7 @@ export function RegistrarLogsView() {
                     </td>
                     <td style={{ whiteSpace: "nowrap" }}>
                       <div>
-                        <b>{entry.actor}</b>
+                        <b>{/^[a-f0-9-]{32,36}$/i.test(entry.actor)?"JDJS Administrator":entry.actor}</b>
                       </div>
                       <div style={{ fontSize: "11px", color: "var(--muted)" }}>
                         {entry.actor_role}
@@ -219,12 +219,10 @@ export function RegistrarLogsView() {
 
       <Modal open={Boolean(selected)} onClose={() => setSelected(null)}>
         {selected && (
-          <div>
-            <h2 style={{ marginBottom: "6px" }}>Audit Log Details</h2>
+          <div className="audit-detail">
+            <h2 style={{ marginBottom: "6px" }}>Activity Timeline</h2>
             <p className="card-sub" style={{ marginTop: 0 }}>
-              Log ID: <code>{selected.id}</code>
-              <br />
-              {selected.created_at} ({fmtDateTime(selected.created_at)})
+              Recorded {fmtDateTime(selected.created_at)}
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "12px" }}>
               <span className="pill">{selected.console}</span>
@@ -239,13 +237,13 @@ export function RegistrarLogsView() {
               {selected.target_type && (
                 <span className="pill">
                   {selected.target_type}
-                  {selected.target_id ? `: ${selected.target_id}` : ""}
+                  
                 </span>
               )}
             </div>
             <div style={{ fontSize: "13px", lineHeight: 1.6, marginBottom: "12px" }}>
               <div>
-                <b>Actor:</b> {selected.actor} ({selected.actor_role})
+                <b>Actor:</b> {/^[a-f0-9-]{32,36}$/i.test(selected.actor)?"JDJS Administrator":selected.actor} ({selected.actor_role})
               </div>
               {(selected.club_name || selected.club_id) && (
                 <div>
@@ -268,20 +266,7 @@ export function RegistrarLogsView() {
                 <b>Summary:</b> {selected.summary}
               </div>
             </div>
-            <pre
-              style={{
-                background: "rgba(15, 23, 42, 0.85)",
-                border: "1px solid var(--line)",
-                borderRadius: "8px",
-                padding: "12px",
-                fontSize: "12px",
-                overflowX: "auto",
-                color: "#e2e8f0",
-                marginBottom: "16px",
-              }}
-            >
-              {JSON.stringify(selected.details || {}, null, 2)}
-            </pre>
+            <ol className="audit-time-log"><li><time>{fmtDateTime(selected.created_at)}</time><strong>{selected.action.replaceAll("_"," ")}</strong><p>{selected.summary}</p><span>Result: {selected.result}</span></li></ol>
             <div className="modal-actions">
               <button
                 type="button"
