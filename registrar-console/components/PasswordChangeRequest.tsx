@@ -17,6 +17,7 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
   const [activeAction,setActiveAction]=useState<string|null>(null);
   const [message,setMessage]=useState("");
   const requestKey=useRef("");
+  const requestScope=useRef<string|null>(null);
   const completionKey=useRef("");
   const lock=useRef(false);
   const actionVersion=useRef(0);
@@ -47,12 +48,15 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     window.addEventListener("focus",check);document.addEventListener("visibilitychange",check);
     return()=>{controller.abort();clearInterval(timer);window.removeEventListener("focus",check);document.removeEventListener("visibilitychange",check);};
   },[]);
-  const approved=current?.status==="approved" && Date.parse(current.expiresAt||"")>now;
+  const timedOut=!!current && ["approved","pending"].includes(current.status) && Date.parse(current.expiresAt||"")<=now;
+  const status=timedOut?"expired":current?.status;
+  const approved=status==="approved" && Date.parse(current?.expiresAt||"")>now;
   const remaining=Math.max(0,Math.ceil((resendAt-now)/1000));
   const passwordProblems=[password.length<12?"12 characters":null,!/[A-Z]/.test(password)?"uppercase letter":null,!/[a-z]/.test(password)?"lowercase letter":null,!/[0-9]/.test(password)?"number":null,!/[^A-Za-z0-9\s]/.test(password)?"symbol (such as ! or @)":null,new TextEncoder().encode(password).length>72?"maximum 72 UTF-8 bytes":null].filter(Boolean);
   async function run(action:"status"|"request"|"code"|"complete"){
     if(lock.current)return;
     if(action==="code" && remaining>0)return;
+    if((action==="code"||action==="complete") && (current?.status!=="approved" || !(Date.parse(current.expiresAt||"")>Date.now()))){setMessage("A current approval is required. Check approval status or request a new approval.");return;}
     if(action==="complete" && passwordProblems.length){setMessage("Password needs: "+passwordProblems.join(", ")+".");return;}
     if(action==="complete" && password!==confirm){setMessage("Passwords must match.");return;}
     if(action==="request"&&!reason.trim()){setMessage("Enter a request reason.");return;}
@@ -60,6 +64,8 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     try{
       if(action==="status"){const data=await call();setCurrent(data.request);setLastChecked(new Date().toLocaleTimeString());setMessage(data.request?"Approval status updated.":"No active request was found in JDJS.");}
       if(action==="request"){
+        const scope=current?.id||"new";
+        if(requestScope.current!==scope){requestScope.current=scope;requestKey.current="";}
         requestKey.current ||= crypto.randomUUID();
         const data=await call({action,reason},requestKey.current);setCurrent(data.request);
         setMessage("Request recorded in JDJS. Wait for your JDJS Super Admin to approve it.");
@@ -77,13 +83,14 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     finally{lock.current=false;setBusy(false);setActiveAction(null);}
   }
   return <section className="card settings-password">
-    <span className="settings-eyebrow">SECURITY</span><h2>Change Password</h2><p>Protect your JDJS account with an approved password update.</p><hr className="security-divider"/><ol className="password-steps" aria-label="Password change steps"><li className={current?"done":"active"}>Request</li><li className={approved?"done":current?.status==="pending"?"active":""}>Approval</li><li className={approved?"active":""}>New password</li><li className={sent?"done":""}>Email code</li></ol>
-    <p className={current?.status==="pending"?"approval-warning":""}>Your JDJS Super Admin must approve the request before you can change your password.</p>
+    <span className="settings-eyebrow">SECURITY</span><h2>Change Password</h2><p>Protect your JDJS account with an approved password update.</p><hr className="security-divider"/><ol className="password-steps" aria-label="Password change steps"><li className={current?"done":"active"}>Request</li><li className={approved?"done":status==="pending"?"active":""}>Approval</li><li className={approved?"active":""}>New password</li><li className={sent?"done":""}>Email code</li></ol>
+    <p className={status==="pending"?"approval-warning":""}>Your JDJS Super Admin must approve the request before you can change your password.</p>
     <p role="status" aria-live="polite" className={message?"password-request-feedback":""}>{message}</p>
-    <p>Status: <strong>{current?.status||"No request loaded"}</strong>{current?.expiresAt&&<> · Expires {new Date(current.expiresAt).toLocaleString()}</>}</p>
+    <p>Status: <strong>{status||"No request loaded"}</strong>{current?.expiresAt&&<> · Expires {new Date(current.expiresAt).toLocaleString()}</>}</p>
     {current?.decisionReason&&<p>Decision: {current.decisionReason}</p>}
+    {timedOut&&<p className="approval-warning" role="status">This approval has expired. Request a new Super Admin approval before sending another verification code or changing your password.</p>}
     <div className="approval-refresh-row"><button className="btn small" disabled={busy||checking} onClick={()=>void run("status")}>{checking?"Checking approval...":"Check now"}</button><span role="status">Auto-refreshes every 15 seconds{lastChecked?" · Checked "+lastChecked:""}</span></div>
-    {(!current||["rejected","expired","completed"].includes(current.status))&&<div className="field" style={{marginTop:16}}>
+    {(!current||["rejected","expired","completed"].includes(status||""))&&<div className="field" style={{marginTop:16}}>
       <label htmlFor="passwordReason">Reason for requesting a change</label>
       <textarea id="passwordReason" maxLength={1000} value={reason} onChange={e=>{setReason(e.target.value);requestKey.current="";}} disabled={busy}/>
       <div className="password-request-actions">
@@ -91,7 +98,7 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
         {activeAction==="request"&&<span role="status" aria-live="polite" className="password-request-progress"><span className="password-request-spinner" aria-hidden="true"/>Requesting approval...</span>}
       </div>
     </div>}
-    {current?.status==="pending"&&<p>Approval is pending. Password changes are locked.</p>}
+    {status==="pending"&&<p>Approval is pending. Password changes are locked.</p>}
     {approved&&<>
       <p>Approval received. Verify your JDJS inbox before completing the change.</p>
       <div className={"password-rule-panel "+(passwordProblems.length?"needs-attention":"requirements-met")} role="note"><strong>Required password rules</strong><p>At least 12 characters with uppercase, lowercase, a number and a symbol. Maximum 72 UTF-8 bytes.</p><p>Passwords and codes are never saved in recovery drafts.</p></div>

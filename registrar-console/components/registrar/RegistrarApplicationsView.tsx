@@ -7,6 +7,10 @@ import { RegistrarApplication } from "@/types/registrar";
 import { Modal } from "@/components/Modal";
 import { LoadingButton, SearchInput, useAsyncAction } from "@/components/Loading";
 
+function personContact(name: string, email?: string): string {
+  return [name.trim(), (email || "").trim()].filter(Boolean).join(" \u00b7 ") || "Not provided";
+}
+
 const APP_SEARCH_FIELDS = (a: RegistrarApplication): unknown[] => [
   a.clubName,
   a.category,
@@ -177,25 +181,13 @@ export function RegistrarApplicationsView({
               <div>
                 <span>President</span>
                 <span>
-                  {fullName(
-                    viewing.presidentFirstName,
-                    viewing.presidentMiddleName,
-                    viewing.presidentLastName,
-                    viewing.presidentExtName
-                  )}{" "}
-                  · {viewing.presidentEmail}
+                  {personContact(fullName(viewing.presidentFirstName, viewing.presidentMiddleName, viewing.presidentLastName, viewing.presidentExtName), viewing.presidentEmail)}
                 </span>
               </div>
               <div>
                 <span>Adviser</span>
                 <span>
-                  {fullName(
-                    viewing.adviserFirstName,
-                    viewing.adviserMiddleName,
-                    viewing.adviserLastName,
-                    viewing.adviserExtName
-                  )}{" "}
-                  · {viewing.adviserEmail}
+                  {personContact(fullName(viewing.adviserFirstName, viewing.adviserMiddleName, viewing.adviserLastName, viewing.adviserExtName), viewing.adviserEmail)}
                 </span>
               </div>
               <div>

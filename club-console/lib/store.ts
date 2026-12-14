@@ -49,7 +49,7 @@ function readLocalCache(): SharedDb {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as SharedDb;
-      if (parsed && Array.isArray(parsed.clubs) && parsed.clubs.length > 0) {
+      if (parsed && Array.isArray(parsed.clubs)) {
         parsed.standing = parsed.standing || {};
         if (!Array.isArray(parsed.announcements)) {
           parsed.announcements = getDefaultAnnouncements();
@@ -184,9 +184,11 @@ async function syncFromRemote(): Promise<void> {
 
       const local = readLocalCache();
 
-      if (Object.values(rows).every((list) => list.length === 0)) {
-        // Empty database: seed it with the local cache
-        if (!remoteSynced && process.env.NEXT_PUBLIC_EMAIL_ENABLED !== "true") {
+      if (process.env.NEXT_PUBLIC_EMAIL_ENABLED !== "true" &&
+          Object.values(rows).every((list) => list.length === 0)) {
+        // Preserve optional demo seeding only in the legacy local-auth mode.
+        // An empty production response is authoritative, including after deletions.
+        if (!remoteSynced) {
           remoteSynced = true;
           lastSnapshot = structuredClone(local);
           enqueue(() => pushChangedRows(null, local));

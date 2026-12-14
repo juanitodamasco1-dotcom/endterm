@@ -63,7 +63,7 @@ export function EventsTable({
       <tbody>
         {rows.map((e) => {
           const st = eventStatusAuto(e);
-          const cap = e.targetParticipants ? e.targetParticipants : "—";
+          const cap = e.targetParticipants ?? "—";
           const rv = reviewOf(e);
           const submitLabel =
             rv.status === "draft"

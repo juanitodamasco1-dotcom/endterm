@@ -12,6 +12,8 @@ import {
 } from "@/lib/utils";
 import { useFastSearch } from "@/lib/search";
 import { recordAuditLog } from "@/lib/auditLog";
+import { parseEventParticipants } from "@/lib/eventParticipants";
+import { eventReviewAfterSave } from "@/lib/eventReview";
 import {
   Announcement,
   Club,
@@ -121,7 +123,7 @@ export function EventsView({
       setECategory(ev.category || CATEGORIES[0]);
       setEDesc(ev.description || "");
       setEDate(ev.date);
-      setETarget(ev.targetParticipants ? String(ev.targetParticipants) : "");
+      setETarget(ev.targetParticipants != null ? String(ev.targetParticipants) : "");
       setEStart(ev.startTime || "");
       setEEnd(ev.endTime || "");
       setEVenue(ev.venue || "");
@@ -243,6 +245,9 @@ export function EventsView({
       toast("This club is suspended — events can't be submitted right now.", true);
       return;
     }
+    let targetParticipants: number | null;
+    try { targetParticipants = parseEventParticipants(eTarget); }
+    catch (error) { toast((error as Error).message, true); return; }
     const data: Omit<ClubEvent, "id" | "review"> = {
       name,
       category: eCategory || CATEGORIES[0],
@@ -251,7 +256,7 @@ export function EventsView({
       startTime: eStart,
       endTime: eEnd,
       venue: eVenue.trim(),
-      targetParticipants: parseInt(eTarget, 10) || null,
+      targetParticipants,
       status: (eStatus === "cancelled" ? "cancelled" : "auto") as EventStatusOverride,
       photos: ePhotos.slice(),
       collaborators: eCollabs.slice(),
@@ -261,13 +266,9 @@ export function EventsView({
         .filter(Boolean),
     };
 
-    const nextReview = submitToAdmin
-      ? {
-          status: "pending" as const,
-          note: "",
-          submittedAt: new Date().toISOString(),
-        }
-      : { status: "draft" as const };
+    const previousEvent = editingId ? club.events.find(event => event.id === editingId) : undefined;
+    if (editingId && !previousEvent) { toast("This event no longer exists. Refresh data and try again.", true); return; }
+    const nextReview = eventReviewAfterSave(previousEvent, data, submitToAdmin);
 
     let nextEvents: ClubEvent[];
     const actor = club.account.application.adviserEmail;
@@ -279,14 +280,14 @@ export function EventsView({
       const prevReviewStatus = prevEv ? reviewOf(prevEv).status : "draft";
       nextEvents = club.events.map((ev) => {
         if (ev.id !== editingId) return ev;
-        return submitToAdmin
-          ? { ...ev, ...data, review: nextReview }
-          : { ...ev, ...data };
+        return { ...ev, ...data, review: nextReview };
       });
       toast(
         submitToAdmin
           ? "Event updated and sent to the registrar for review."
-          : "Event draft updated."
+          : nextReview.status === "draft" && prevReviewStatus !== "draft"
+          ? "Event saved as draft. Submit it again for registrar review."
+          : "Event updated."
       );
       if (eStatus === "cancelled" && prevEv?.status !== "cancelled") {
         void recordAuditLog({
@@ -355,7 +356,7 @@ export function EventsView({
         targetId: editingId,
         result: "success",
         oldValue: prevReviewStatus,
-        newValue: submitToAdmin ? "pending" : prevReviewStatus,
+        newValue: nextReview.status,
         summary: `${submitToAdmin ? "Submitted" : "Edited"} event "${name}".`,
         details: {
           name,
@@ -437,6 +438,8 @@ export function EventsView({
       toast("This club is suspended — events can't be submitted right now.", true);
       return;
     }
+    try { parseEventParticipants(eTarget); }
+    catch (error) { toast((error as Error).message, true); return; }
     setConfirmSaveAndSubmit(true);
   };
 
@@ -660,6 +663,7 @@ export function EventsView({
       {/* Event Create / Edit Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)}>
         <h2>{editingId ? "Edit event" : "New event"}</h2>
+        {editingId && club.events.some(event => event.id === editingId && ["approved", "pending"].includes(reviewOf(event).status)) && <p className="hint">Changing reviewed details saves the event as a draft. Submit it again for registrar approval.</p>}
         {draft && <p role="status">Basic fields recovered. Unsaved descriptions, partner details and new uploads must be entered again. Review before saving.</p>}
         <div
           style={{
@@ -753,6 +757,9 @@ export function EventsView({
             <input
               id="eTarget"
               type="number"
+              min="0"
+              max="2147483647"
+              step="1"
               value={eTarget}
               onChange={(e) => setETarget(e.target.value)}
             />

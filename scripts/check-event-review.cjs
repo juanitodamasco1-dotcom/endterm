@@ -1,0 +1,17 @@
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict"),ts=require("../club-console/node_modules/typescript");
+const context={exports:{},Date};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(__dirname+"/../club-console/lib/eventReview.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,context);
+const review=context.exports.eventReviewAfterSave;
+const details={name:"Science fair",category:"Academic",description:"Demo",date:"2027-01-12",startTime:"09:00",endTime:"12:00",venue:"Hall A",targetParticipants:20,status:"auto",photos:[],collaborators:[],externalPartners:[]};
+const approved={id:"event",...details,review:{status:"approved",note:"Approved",decidedAt:"2026-12-14T10:00:00Z"}};
+assert.equal(review(approved,{...details},false).status,"approved");
+for(const change of [{name:"Renamed"},{date:"2027-01-13"},{venue:"Hall B"},{photos:["data:image/png;base64,test"]},{targetParticipants:0}])assert.equal(review(approved,{...details,...change},false).status,"draft");
+const pending={...approved,review:{status:"pending",submittedAt:"2026-12-14T10:00:00Z"}};
+assert.equal(review(pending,{...details,name:"New title"},false).status,"draft");
+assert.equal(review(pending,details,false).status,"pending");
+assert.equal(review(approved,{...details,name:"New title"},true,"now").status,"pending");
+const rejected={...approved,review:{status:"declined",note:"Change venue"}};
+assert.equal(review(rejected,details,false).note,"Change venue");
+assert.equal(review(rejected,details,true,"now").resubmitted,true);
+assert.equal(review(undefined,details,false).status,"draft");
+console.log("PASS: unchanged approvals survive, material approved/pending edits become drafts, explicit submissions require review, and rejection reasons survive draft edits.");

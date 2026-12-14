@@ -54,7 +54,7 @@ export async function sessionEmail(kind: Account) {
   const { data, error } = await db.from("email_sessions").select("email").eq("id", hash(token))
     .eq("kind", kind).gt("expires_at", new Date().toISOString()).maybeSingle();
   if (error) throw new Error("Session storage unavailable");
-  return data?.email as string | undefined;
+  return (data?.email as string | undefined) ?? null;
 }
 
 export async function logout(kind: Account) {

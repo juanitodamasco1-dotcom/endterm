@@ -34,7 +34,7 @@ export function RegistrarDashboardView({ state }: { state: RegistrarState }) {
       <div className="grid stats" style={{ marginBottom: "20px" }}>
         <div className="card stat-card">
           <div className="num">{active}</div>
-          <div className="label">Active clubs ? {state.clubs.length} total</div>
+          <div className="label">Active clubs &middot; {state.clubs.length} total</div>
         </div>
         <div className="card stat-card">
           <div className="num">{pendingApps}</div>
