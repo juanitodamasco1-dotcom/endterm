@@ -13,12 +13,14 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
   const [code,setCode]=useState("");
   const [sent,setSent]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [activeAction,setActiveAction]=useState<string|null>(null);
   const [message,setMessage]=useState("");
   const requestKey=useRef("");
   const completionKey=useRef("");
   const lock=useRef(false);
   async function call(body?:unknown,key?:string,signal?:AbortSignal) {
-    const response=await fetch("/api/auth/password-change",{method:body?"POST":"GET",cache:"no-store",signal,
+    const timeout=AbortSignal.timeout(30000);
+    const response=await fetch("/api/auth/password-change",{method:body?"POST":"GET",cache:"no-store",signal:signal?AbortSignal.any([signal,timeout]):timeout,
       headers:body?{"Content-Type":"application/json",...(key?{"Idempotency-Key":key}:{})}:undefined,
       ...(body?{body:JSON.stringify(body)}:{})});
     const data=await response.json();
@@ -36,9 +38,9 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     if(lock.current)return;
     if(action==="complete" && password!==confirm){setMessage("Passwords must match.");return;}
     if(action==="request"&&!reason.trim()){setMessage("Enter a request reason.");return;}
-    lock.current=true;setBusy(true);setMessage("");
+    lock.current=true;setBusy(true);setActiveAction(action);setMessage("");
     try{
-      if(action==="status"){const data=await call();setCurrent(data.request);setSent(false);setPassword("");setConfirm("");setCode("");}
+      if(action==="status"){const data=await call();setCurrent(data.request);setSent(false);setPassword("");setConfirm("");setCode("");setMessage(data.request?"Approval status updated.":"No active request was found in JDJS.");}
       if(action==="request"){
         requestKey.current ||= crypto.randomUUID();
         const data=await call({action,reason},requestKey.current);setCurrent(data.request);
@@ -53,19 +55,22 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
         setPassword("");setConfirm("");setCode("");onCompleted();
       }
     }catch(error){setMessage((error instanceof Error?error.message:"Connection interrupted.")+" If the response was lost, retry with exactly the same entries.");}
-    finally{lock.current=false;setBusy(false);}
+    finally{lock.current=false;setBusy(false);setActiveAction(null);}
   }
   return <section className="card">
     <h2>Request a password change</h2>
     <p>Your JDJS Super Admin must approve the request before you can change your password.</p>
-    <p role="status">{message}</p>
+    <p role="status" aria-live="polite" className={message?"password-request-feedback":""}>{message}</p>
     <p>Status: <strong>{current?.status||"No request loaded"}</strong>{current?.expiresAt&&<> ? Expires {new Date(current.expiresAt).toLocaleString()}</>}</p>
     {current?.decisionReason&&<p>Decision: {current.decisionReason}</p>}
     <button className="btn small" disabled={busy} onClick={()=>void run("status")}>Check approval status</button>
     {(!current||["rejected","expired","completed"].includes(current.status))&&<div className="field" style={{marginTop:16}}>
       <label htmlFor="passwordReason">Reason for requesting a change</label>
       <textarea id="passwordReason" maxLength={1000} value={reason} onChange={e=>{setReason(e.target.value);requestKey.current="";}} disabled={busy}/>
-      <button className="btn primary" disabled={busy||!reason.trim()} onClick={()=>void run("request")}>Request Super Admin approval</button>
+      <div className="password-request-actions">
+        <button className="btn primary" aria-busy={activeAction==="request"} disabled={busy||!reason.trim()} onClick={()=>void run("request")}>Request Super Admin approval</button>
+        {activeAction==="request"&&<span role="status" aria-live="polite" className="password-request-progress"><span className="password-request-spinner" aria-hidden="true"/>Requesting approval...</span>}
+      </div>
     </div>}
     {current?.status==="pending"&&<p>Approval is pending. Password changes are locked.</p>}
     {approved&&<>

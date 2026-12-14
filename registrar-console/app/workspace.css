@@ -47,3 +47,9 @@
 
 .registrar-workspace .eb-topbar-actions a.btn {background:#fff!important;color:#14283e!important;border:1px solid #c7d2df!important;font-weight:700;text-decoration:none;}
 .registrar-workspace .eb-topbar-actions a.btn:hover {background:#e5ad44!important;color:#14283e!important;}
+.password-request-actions {display:flex;align-items:center;flex-wrap:wrap;gap:14px;}
+.password-request-progress {display:inline-flex;align-items:center;gap:8px;color:#294b74;font-weight:600;font-size:14px;}
+.password-request-spinner {width:18px;height:18px;border:3px solid #dce5ef;border-top-color:#294b74;border-radius:50%;animation:password-request-spin .8s linear infinite;}
+.password-request-feedback {padding:12px 14px;border:1px solid #c8d6e6;border-radius:10px;background:#eff5fc;color:#192f4c;font-weight:600;}
+@keyframes password-request-spin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.password-request-spinner{animation:none}}
