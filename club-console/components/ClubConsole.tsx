@@ -6,7 +6,6 @@ import { RefreshDataButton } from "@/components/RefreshDataButton";
 import { LOGO_SRC, NAV_ITEMS } from "@/lib/constants";
 import {
   isSuspended,
-  readSessionEmail,
   saveClubRecord,
   Store,
   writeSessionEmail,
@@ -58,9 +57,7 @@ function ClubConsoleInner() {
     () => Store.read().announcements || []
   );
   const [showAuth, setShowAuth] = useState(false);
-  const [sessionEmail, setSessionEmail] = useState<string | null>(() =>
-    process.env.NEXT_PUBLIC_EMAIL_ENABLED === "true" ? null : readSessionEmail()
-  );
+  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_EMAIL_ENABLED !== "true") return;
     const controller = new AbortController();
