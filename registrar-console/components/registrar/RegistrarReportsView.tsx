@@ -46,7 +46,7 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
   const filteredClubs = useMemo(() => state.clubs.filter(c => (!clubId || c.id === clubId) && (!category || c.category === category)), [state.clubs, clubId, category]);
   const filteredApps = useMemo(() => state.eventApps.filter(e => (!clubId || e.clubId === clubId) &&
     (!category || e.category === category) && (!status || e.status === status)), [state.eventApps, clubId, category, status]);
-  const { activeYms, periodEventApps, rangeLabel } = useMemo(() => {
+  const { activeYms, periodEventApps, rangeLabel, rangeStart } = useMemo(() => {
     const available = [...state.eventApps.map(e => e.date.slice(0, 7)),
       ...state.clubs.map(c => (c.approvedAt || "").slice(0, 7))].filter(ym => /^\d{4}-\d{2}$/.test(ym)).sort();
     const last = endMonth || available.at(-1) || "2026-12";
@@ -62,7 +62,7 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
     const ymLookup = new Set(yms);
     const apps = filteredApps.filter(e => ymLookup.has(e.date.slice(0, 7)));
     return { activeYms: yms, periodEventApps: apps,
-      rangeLabel: count ? fmtYmFull(from) + " to " + fmtYmFull(last) : "Choose a valid date range" };
+      rangeStart: from, rangeLabel: count ? fmtYmFull(from) + " to " + fmtYmFull(last) : "Choose a valid date range" };
   }, [state.eventApps, state.clubs, filteredApps, endMonth, startMonth, period]);
 
   const periodClubs = useMemo(() => filteredClubs.filter(c => period === "all" && !startMonth && !c.approvedAt ||
@@ -142,10 +142,10 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
     <>
       <div className="page-head"><div><h1>Reports</h1><p>{rangeLabel}</p></div></div>
       <div className="card report-filters">
-        <label>Period<select value={period} onChange={e => { setPeriod(e.target.value as "6" | "12" | "all"); setStartMonth(""); }}>
-          <option value="6">6 months</option><option value="12">12 months</option><option value="all">All time</option>
+        <label>Period<select value={startMonth ? "custom" : period} onChange={e => { setPeriod(e.target.value as "6" | "12" | "all"); setStartMonth(""); }}>
+          <option value="custom" disabled>Custom range</option><option value="6">6 months</option><option value="12">12 months</option><option value="all">All time</option>
         </select></label>
-        <label>From month<input type="month" value={startMonth} max={endMonth} onChange={e => setStartMonth(e.target.value)} /></label>
+        <label>From month<input type="month" value={startMonth || rangeStart} max={endMonth} onChange={e => setStartMonth(e.target.value)} /></label>
         <label>Through month<input type="month" value={endMonth} min={startMonth} onChange={e => setEndMonth(e.target.value)} /></label>
         <label>Club<select value={clubId} onChange={e => setClubId(e.target.value)}><option value="">All clubs</option>
           {state.clubs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>

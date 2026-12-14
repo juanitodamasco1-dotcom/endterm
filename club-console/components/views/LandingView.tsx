@@ -32,20 +32,27 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
   const [reset, setReset] = useState(draft?.reset || false);
   const [pending, setPending] = useState(!!draft && (draft.tab === "register" || !!draft.reset));
   const [code, setCode] = useState("");
+  const [clock,setClock]=useState(()=>Date.now());
+  const [resendAt,setResendAt]=useState(0);
+  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  const resendRemaining=Math.max(0,Math.ceil((resendAt-clock)/1000));
 
   async function verify(action: "register" | "login" | "reset", address: string, pw: string) {
     try {
       const response = await fetch("/api/email", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, email: address, password: pw, code: pending ? code : "" }),
+        signal: AbortSignal.timeout(30000),
       });
       const body = await response.json();
       if (!response.ok) {
-        if (response.status === 429 && action !== "login") setPending(true);
+        if (response.status === 429 && action !== "login") { setPending(true);setResendAt(Date.now()+60000); }
         toast(body.error || "Request failed.", true);
         return false;
       }
       if (body.pending) {
+        challengeStarted.current=Date.now();
+        setResendAt(Date.now()+60000);
         setPending(true);
         setCode("");
         toast(action === "reset"
@@ -79,8 +86,8 @@ export function LandingView({ clubs, onSignIn, onRegister }: LandingViewProps) {
       <label htmlFor="emailCode">Six-digit code sent by email</label>
       <input id="emailCode" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
         value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
-      <button type="button" className="btn" onClick={() => { setPending(false); setCode(""); }}>
-        Start over or request another code
+      <button type="button" className="btn" disabled={resendRemaining>0} onClick={() => { setPending(false); setCode(""); }}>
+        {resendRemaining>0 ? "Request another code in "+resendRemaining+"s" : "Start over or request another code"}
       </button>
     </div>
   );

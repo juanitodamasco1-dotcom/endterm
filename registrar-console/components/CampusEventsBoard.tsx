@@ -1,7 +1,7 @@
 "use client";
 
 import { RefreshDataButton } from "@/components/RefreshDataButton";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CATEGORIES, LOGO_SRC, MAX_EVENT_PHOTOS, REVIEW_LABELS } from "@/lib/constants";
 import { useFastSearch } from "@/lib/search";
@@ -284,6 +284,31 @@ export function CampusEventsBoard({
     index: number;
     title: string;
   } | null>(null);
+
+  const lightboxRef=useRef<HTMLDivElement>(null);
+  const lightboxOpen=lightbox!==null;
+  useEffect(()=>{
+    if(!lightboxOpen)return;
+    const previousFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    const previousOverflow=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    const focus=requestAnimationFrame(()=>lightboxRef.current?.focus());
+    const keydown=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"){event.preventDefault();setLightbox(null);}
+      if(event.key==="ArrowLeft"||event.key==="ArrowRight"){
+        event.preventDefault();const step=event.key==="ArrowLeft"?-1:1;
+        setLightbox(value=>value?{...value,index:(value.index+step+value.photos.length)%value.photos.length}:null);
+      }
+      if(event.key==="Tab"){
+        const buttons=lightboxRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+        if(!buttons?.length)return;
+        if(event.shiftKey&&(document.activeElement===buttons[0]||document.activeElement===lightboxRef.current)){event.preventDefault();buttons[buttons.length-1].focus();}
+        else if(!event.shiftKey&&document.activeElement===buttons[buttons.length-1]){event.preventDefault();buttons[0].focus();}
+      }
+    };
+    document.addEventListener("keydown",keydown);
+    return()=>{cancelAnimationFrame(focus);document.removeEventListener("keydown",keydown);document.body.style.overflow=previousOverflow;if(previousFocus?.isConnected)previousFocus.focus();};
+  },[lightboxOpen]);
 
   const approvedClubs = useMemo(() => {
     const seen = new Set<string>();
@@ -1620,6 +1645,9 @@ export function CampusEventsBoard({
       {/* Multi-photo Lightbox Viewer */}
       {lightbox && (
         <div
+          ref={lightboxRef}
+          tabIndex={-1}
+          aria-modal="true"
           className="lightbox"
           onClick={() => setLightbox(null)}
           role="dialog"

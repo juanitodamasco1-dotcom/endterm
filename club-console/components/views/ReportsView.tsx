@@ -53,8 +53,9 @@ export function ReportsView({ club }: { club: Club }) {
     let yms = Array.from(ymSet).sort();
     if (yms.length === 0) {
       const now = new Date();
-      yms = Array.from({ length: 6 }, (_, i) => {
-        const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
+      const length = period === "12" ? 12 : 6;
+      yms = Array.from({ length }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - (length - 1 - i), 1);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       });
     } else if (period !== "all") {
