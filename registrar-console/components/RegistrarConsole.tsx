@@ -3,6 +3,7 @@
 import { readFormDraft, saveFormDraft } from "@/lib/formDraft";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { PasswordChangeRequest } from "@/components/PasswordChangeRequest";
 import { RefreshDataButton } from "@/components/RefreshDataButton";
 import { readChallengeDraft } from "@/lib/challengeDraft";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -664,14 +665,10 @@ function RegistrarConsoleInner() {
         {route === "reports" && <RegistrarReportsView state={state} />}
         {route === "logs" && <RegistrarLogsView />}
         {route === "settings" && admin && (
-          <section className="card" aria-labelledby="password-request-heading">
-            <h2 id="password-request-heading">Request a password change</h2>
-            <p>Signed in as {admin.username}.</p>
-            <p>Your JDJS Super Admin must approve a password-change request before you can set a new password.</p>
-            <p role="status">Password-change requests are unavailable until JDJS adds the approval API. Contact your JDJS Super Admin to request approval.</p>
-            <button className="btn" type="button" disabled>Request password change (awaiting JDJS setup)</button>
-            <p className="muted">Your password cannot be changed from this console.</p>
-          </section>
+          <PasswordChangeRequest onCompleted={() => {
+            setAdmin(null);setRoute("dashboard");
+            toast("Password changed. Sign in again with your new JDJS password.");
+          }} />
         )}
         </div>
       </main>
