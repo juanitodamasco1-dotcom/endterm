@@ -2,6 +2,7 @@
 
 import { readFormDraft, saveFormDraft } from "@/lib/formDraft";
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { NotificationBell } from "@/components/NotificationBell";
 import { RefreshDataButton } from "@/components/RefreshDataButton";
 import { LOGO_SRC, NAV_ITEMS } from "@/lib/constants";
 import {
@@ -268,6 +269,10 @@ function ClubConsoleInner() {
         ))}
 
         <div className="nav-status">
+          <NotificationBell key={sessionEmail} owner={sessionEmail||"club"} items={[
+            {id:"club-status:"+activeClub.account.officialClubId+":"+activeClub.account.approvedAt+":"+suspended,title:suspended?"Club suspended":"Club registration approved",detail:suspended?"Contact the registrar about your club standing.":"Your club is approved and can submit events for review.",target:"profile"},
+            ...activeClub.events.filter(e=>e.review&&["approved","declined","missing"].includes(e.review.status)).map(e=>({id:"event-decision:"+e.id+":"+e.review!.status+":"+e.review!.decidedAt,title:e.review!.status==="approved"?"Event approved":e.review!.status==="missing"?"Event needs more information":"Event declined",detail:e.name+" · "+e.date+(e.review!.note?" · "+e.review!.note:""),target:"events"})),
+          ]} onNavigate={target=>{const item=NAV_ITEMS.find(n=>n.id===target);if(item)setRoute(item.id)}} />
           <span className={`status-pill ${suspended ? "rejected" : "approved"}`}>
             {suspended ? "Suspended" : "Approved"}
           </span>

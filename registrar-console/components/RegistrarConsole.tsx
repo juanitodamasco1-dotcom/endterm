@@ -3,6 +3,7 @@
 import { readFormDraft, saveFormDraft } from "@/lib/formDraft";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { NotificationBell } from "@/components/NotificationBell";
 import { PasswordChangeRequest } from "@/components/PasswordChangeRequest";
 import { RefreshDataButton } from "@/components/RefreshDataButton";
 import { readChallengeDraft } from "@/lib/challengeDraft";
@@ -88,6 +89,15 @@ function RegistrarConsoleInner() {
   const [mode, setMode] = useState<"loading" | "jdjs">("loading");
   const [admin, setAdmin] = useState<{ id: string; username: string; expires: number } | null>(null);
   const signedIn = !!admin;
+  const [passwordNotice,setPasswordNotice]=useState<{id:string;expiresAt:string}|null>(null);
+  useEffect(()=>{
+    if(!admin)return;
+    const controller=new AbortController();let pending=false;
+    const check=async()=>{if(pending||document.visibilityState!=="visible")return;pending=true;try{const response=await fetch("/api/auth/password-change",{cache:"no-store",signal:controller.signal});if(response.ok){const body=await response.json();setPasswordNotice(body.request?.status==="approved"&&Date.parse(body.request.expiresAt)>Date.now()?{id:body.request.id,expiresAt:body.request.expiresAt}:null)}}catch{}finally{pending=false}};
+    void check();const timer=setInterval(()=>void check(),30000);window.addEventListener("focus",check);window.addEventListener("console-data-refreshed",check);
+    return()=>{controller.abort();clearInterval(timer);window.removeEventListener("focus",check);window.removeEventListener("console-data-refreshed",check)};
+  },[admin]);
+
 
   useEffect(() => {
     const controller = new AbortController();
@@ -618,6 +628,11 @@ function RegistrarConsoleInner() {
         })}
 
         <div className="nav-foot">
+          <NotificationBell key={adminActor} owner={adminActor} items={[
+            ...(passwordNotice?[{id:"password-approved:"+passwordNotice.id,title:"Password change approved",detail:"Your JDJS Super Admin approved the request. Verify your email and change the password before approval expires.",target:"settings"}]:[]),
+            ...sharedClubs.filter(c=>["unregistered","pending"].includes(c.account.status)).map(c=>({id:"club:"+c.account.application.adviserEmail+":"+c.account.status+":"+c.account.application.submittedAt,title:c.account.status==="pending"?"Club application needs review":"New club account created",detail:(c.account.application.clubName||"Awaiting club details")+" · "+c.account.application.adviserEmail+(c.account.status==="unregistered"?" · Email verified; application not yet submitted":" · "+c.account.application.category),target:c.account.status==="pending"?"applications":"logs"})),
+            ...state.eventApps.filter(e=>e.status==="pending").map(e=>({id:"event:"+e.key+":"+e.submittedAt,title:"New event to review",detail:e.name+" · "+e.clubName+" · "+e.date+(e.venue?" · "+e.venue:"")+(e.target?" · "+e.target+" participants":""),target:"events"})),
+          ]} onNavigate={target=>{const item=REGISTRAR_NAV.find(n=>n.id===target);if(item)setRoute(item.id)}} />
           <button
             type="button"
             className="btn ghost small"
@@ -665,10 +680,13 @@ function RegistrarConsoleInner() {
         {route === "reports" && <RegistrarReportsView state={state} />}
         {route === "logs" && <RegistrarLogsView />}
         {route === "settings" && admin && (
+          <div className="settings-layout">
+            <aside className="card settings-account"><span className="settings-eyebrow">ACCOUNT & SECURITY</span><div className="settings-avatar">{admin.username.slice(0,1).toUpperCase()}</div><h2>{admin.username}</h2><p>Registrar Console administrator</p><span className="settings-connected">Connected to JDJS</span><hr/><h3>Password protection</h3><p>Changes require JDJS Super Admin approval and verification of your account email.</p><p>Your current password is never displayed or stored by this console.</p></aside>
           <PasswordChangeRequest onCompleted={() => {
             setAdmin(null);setRoute("dashboard");
             toast("Password changed. Sign in again with your new JDJS password.");
           }} />
+          </div>
         )}
         </div>
       </main>

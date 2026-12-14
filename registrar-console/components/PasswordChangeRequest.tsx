@@ -57,8 +57,8 @@ export function PasswordChangeRequest({onCompleted}:{onCompleted:()=>void}) {
     }catch(error){setMessage((error instanceof Error?error.message:"Connection interrupted.")+" If the response was lost, retry with exactly the same entries.");}
     finally{lock.current=false;setBusy(false);setActiveAction(null);}
   }
-  return <section className="card">
-    <h2>Request a password change</h2>
+  return <section className="card settings-password">
+    <span className="settings-eyebrow">PASSWORD MANAGEMENT</span><h2>Request a password change</h2><ol className="password-steps" aria-label="Password change steps"><li className={current?"done":"active"}>Request</li><li className={approved?"done":current?.status==="pending"?"active":""}>Approval</li><li className={sent?"done":approved?"active":""}>Email code</li><li>New password</li></ol>
     <p>Your JDJS Super Admin must approve the request before you can change your password.</p>
     <p role="status" aria-live="polite" className={message?"password-request-feedback":""}>{message}</p>
     <p>Status: <strong>{current?.status||"No request loaded"}</strong>{current?.expiresAt&&<> ? Expires {new Date(current.expiresAt).toLocaleString()}</>}</p>
