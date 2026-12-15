@@ -1670,7 +1670,6 @@ export function CampusEventsBoard({
             className="eb-lightbox-inner zoom-enabled"
             onClick={(e) => e.stopPropagation()}
           >
-            <ZoomableImage key={lightbox.index+":"+lightbox.photos[lightbox.index]} src={lightbox.photos[lightbox.index]} alt={lightbox.title} />
             <div className="eb-lightbox-bar">
               <span>
                 {lightbox.title} ({lightbox.index + 1} / {lightbox.photos.length})
@@ -1715,6 +1714,7 @@ export function CampusEventsBoard({
                 </button>
               </div>
             </div>
+            <ZoomableImage key={lightbox.index+":"+lightbox.photos[lightbox.index]} src={lightbox.photos[lightbox.index]} alt={lightbox.title} />
           </div>
         </div>
       )}
