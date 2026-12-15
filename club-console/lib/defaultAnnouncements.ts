@@ -41,7 +41,7 @@ export function getDefaultAnnouncements(): Announcement[] {
       id: "ANN-REG01",
       authorType: "admin",
       clubId: null,
-      authorName: "Office of the Registrar",
+      authorName: "Office of Student Affairs (OSA)",
       category: "Student Governance",
       title: "Year-End Activity Permit & Venue Booking Deadlines",
       body: "All accredited student organizations planning January and February campus events must submit event applications and venue permits at least 10 business days ahead. Updated safety and sound-system guidelines are available at Student Affairs Room 204.",

@@ -13,15 +13,15 @@ export type Notice =
 
 export function renderNotice(n: Notice): { subject: string; text: string; html?: string } {
   switch (n.kind) {
-    case "registration": return { subject: "Club application received", text: `We received the application for ${n.club}. Please await registrar review.` };
+    case "registration": return { subject: "Club application received", text: `We received the application for ${n.club}. Please await OSA review.` };
     case "accreditation": return { subject: `Club application ${n.approved ? "approved" : "rejected"}`, text: `Your application for ${n.club} was ${n.approved ? "approved" : "rejected"}.\n${n.note || ""}` };
-    case "review": return { subject: "New submission for review", text: [n.club, n.event, "Open the Registrar Console to review this submission."].filter(Boolean).join("\n") };
+    case "review": return { subject: "New submission for review", text: [n.club, n.event, "Open the OSA Console to review this submission."].filter(Boolean).join("\n") };
     case "event": {
       const status = { missing: "needs more information", pending: "submitted for review", approved: "approved", declined: "declined" }[n.status];
       return { subject: "Event " + status, text: [n.event, n.club, status, n.note].filter(Boolean).join("\n") };
     }
-    case "standing": return { subject: `Club ${n.suspended ? "suspended" : "reinstated"}`, text: `${n.club} has been ${n.suspended ? "suspended" : "reinstated"} by the registrar.` };
-    case "changed": return { subject: "Password changed", text: "Your password has been reset. Contact the registrar if you did not request this." };
+    case "standing": return { subject: `Club ${n.suspended ? "suspended" : "reinstated"}`, text: `${n.club} has been ${n.suspended ? "suspended" : "reinstated"} by OSA.` };
+    case "changed": return { subject: "Password changed", text: "Your password has been reset. Contact OSA if you did not request this." };
     case "reset":
     case "otp":
     case "verification": {

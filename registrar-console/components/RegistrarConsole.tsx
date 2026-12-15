@@ -200,7 +200,7 @@ function RegistrarConsoleInner() {
         targetType: "session",
         result: "failed",
         reason: msg,
-        summary: `Registrar sign-in blocked by 10s cooldown for "${user || "unknown"}".`,
+        summary: `OSA sign-in blocked by 10s cooldown for "${user || "unknown"}".`,
         details: { cooldownLeftSeconds: signInCooldown },
       });
       return;
@@ -277,7 +277,7 @@ function RegistrarConsoleInner() {
       action: "LOGOUT",
       targetType: "session",
       result: "success",
-      summary: `Registrar "${adminActor}" signed out.`,
+      summary: `OSA "${adminActor}" signed out.`,
       details: {},
     });
   };
@@ -526,7 +526,7 @@ function RegistrarConsoleInner() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={LOGO_SRC} alt="Logo" />
               </div>
-              <div className="name">Registrar Console</div>
+              <div className="name">OSA Console</div>
               <div className="sub">
                 JDJS University · Office of Student Affairs
               </div>
@@ -535,7 +535,7 @@ function RegistrarConsoleInner() {
               {passwordChanged&&<div className="password-success" role="status"><strong>Password Changed</strong><p>Sign in with your new JDJS password.</p></div>}
               <h2 className="auth-title">Staff sign in</h2>
               <p className="auth-sub">
-                For registrar and student-affairs staff only.
+                For OSA staff only.
               </p>
               <div className="field">
                 <label htmlFor="authUser">JDJS email</label>
@@ -605,7 +605,7 @@ function RegistrarConsoleInner() {
             <img src={LOGO_SRC} alt="Logo" />
           </div>
           <div className="brand-text">
-            <div className="name">Registrar Console</div>
+            <div className="name">OSA Console</div>
             <div className="sub">Student org oversight</div>
           </div>
         </div>
@@ -685,7 +685,7 @@ function RegistrarConsoleInner() {
         {route === "logs" && <RegistrarLogsView />}
         {route === "settings" && admin && (
           <div className="settings-layout">
-            <aside className="card settings-account"><span className="settings-eyebrow">ACCOUNT & SECURITY</span><div className="settings-avatar">{admin.username.slice(0,1).toUpperCase()}</div><h2>{admin.username}</h2><p>Registrar Console administrator</p><span className="settings-connected">Connected to JDJS</span><hr/><h3>Password protection</h3><p>Changes require JDJS Super Admin approval and verification of your account email.</p><p>Your current password is never displayed or stored by this console.</p></aside>
+            <aside className="card settings-account"><span className="settings-eyebrow">ACCOUNT & SECURITY</span><div className="settings-avatar">{admin.username.slice(0,1).toUpperCase()}</div><h2>{admin.username}</h2><p>OSA Console administrator</p><span className="settings-connected">Connected to JDJS</span><hr/><h3>Password protection</h3><p>Changes require JDJS Super Admin approval and verification of your account email.</p><p>Your current password is never displayed or stored by this console.</p></aside>
           <PasswordChangeRequest onCompleted={() => {
             setPasswordChanged(true);setAdmin(null);setRoute("dashboard");
             toast("Password Changed. Sign in again with your new JDJS password.");
@@ -696,7 +696,7 @@ function RegistrarConsoleInner() {
       </main>
       <ConfirmModal
         open={confirmLogout}
-        title="Log out of Registrar Console?"
+        title="Log out of OSA Console?"
         message="You will be signed out and returned to the staff sign-in screen."
         confirmLabel="Log out"
         cancelLabel="Stay signed in"

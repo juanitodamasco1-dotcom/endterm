@@ -174,7 +174,7 @@ export function EventsView({
     });
     onUpdateClub({ ...club, events: nextEvents });
     setSubmittingId(null);
-    toast("Event sent to the registrar for review.");
+    toast("Event sent to OSA for review.");
     if (targetEv) {
       void recordAuditLog({
         actor: club.account.application.adviserEmail,
@@ -284,9 +284,9 @@ export function EventsView({
       });
       toast(
         submitToAdmin
-          ? "Event updated and sent to the registrar for review."
+          ? "Event updated and sent to OSA for review."
           : nextReview.status === "draft" && prevReviewStatus !== "draft"
-          ? "Event saved as draft. Submit it again for registrar review."
+          ? "Event saved as draft. Submit it again for OSA review."
           : "Event updated."
       );
       if (eStatus === "cancelled" && prevEv?.status !== "cancelled") {
@@ -377,7 +377,7 @@ export function EventsView({
       ];
       toast(
         submitToAdmin
-          ? "Event sent to the registrar for review."
+          ? "Event sent to OSA for review."
           : "Event saved as draft."
       );
       if (data.photos.length > 0) {
@@ -500,7 +500,7 @@ export function EventsView({
           <h1>Events &amp; Announcements</h1>
           <p>
             Share announcements and photos on the campus board, filter events by
-            club, date, or time, and manage your registrar event submissions.
+            club, date, or time, and manage your OSA event submissions.
           </p>
         </div>
         <div className="head-actions" style={{ display: "flex", gap: 8 }}>
@@ -663,7 +663,7 @@ export function EventsView({
       {/* Event Create / Edit Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)}>
         <h2>{editingId ? "Edit event" : "New event"}</h2>
-        {editingId && club.events.some(event => event.id === editingId && ["approved", "pending"].includes(reviewOf(event).status)) && <p className="hint">Changing reviewed details saves the event as a draft. Submit it again for registrar approval.</p>}
+        {editingId && club.events.some(event => event.id === editingId && ["approved", "pending"].includes(reviewOf(event).status)) && <p className="hint">Changing reviewed details saves the event as a draft. Submit it again for OSA approval.</p>}
         {draft && <p role="status">Basic fields recovered. Unsaved descriptions, partner details and new uploads must be entered again. Review before saving.</p>}
         <div
           style={{
@@ -932,7 +932,7 @@ export function EventsView({
       <ConfirmModal
         open={Boolean(confirmSubmitId)}
         title="Submit event to admin?"
-        message="Send this event to the Office of the Registrar for review and approval?"
+        message="Send this event to the Office of Student Affairs (OSA) for review and approval?"
         confirmLabel="Submit to admin"
         onConfirm={() => {
           const id = confirmSubmitId;
@@ -944,7 +944,7 @@ export function EventsView({
       <ConfirmModal
         open={confirmSaveAndSubmit}
         title="Submit event to admin?"
-        message={`Send "${eName.trim() || "this event"}" directly to the Office of the Registrar for review?`}
+        message={`Send "${eName.trim() || "this event"}" directly to the Office of Student Affairs (OSA) for review?`}
         confirmLabel="Submit to admin"
         onConfirm={() => {
           setConfirmSaveAndSubmit(false);

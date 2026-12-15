@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { RegistrarConsole } from "@/components/RegistrarConsole";
 
 export const metadata: Metadata = {
-  title: "Registrar Console",
+  title: "OSA Console",
   description: "JDJS University · Office of Student Affairs",
   icons: {
     icon: "/assets/logo.png",

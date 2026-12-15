@@ -45,7 +45,7 @@ function ExternalEventsInner() {
         viewerRole={isAdmin ? "admin" : "guest"}
         standalone
         backHref="/"
-        backLabel={isAdmin ? "Registrar Console" : "Staff Sign In"}
+        backLabel={isAdmin ? "OSA Console" : "Staff Sign In"}
         onAnnouncementsChange={setAnnouncements}
       />
     </div>

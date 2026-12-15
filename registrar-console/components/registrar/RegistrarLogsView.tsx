@@ -71,7 +71,7 @@ export function RegistrarLogsView() {
         <div>
           <h1>Activity Log</h1>
           <p>
-            Full audit trail across Club Console and Registrar Console — actors,
+            Full audit trail across Club Console and OSA Console — actors,
             actions, status changes, and reasons.
           </p>
         </div>
@@ -116,7 +116,7 @@ export function RegistrarLogsView() {
               style={{ width: "auto" }}
             >
               <option value="all">All Consoles</option>
-              <option value="Registrar Console">Registrar Console</option>
+              <option value="Registrar Console">OSA Console</option>
               <option value="Club Console">Club Console</option>
             </select>
           </div>
@@ -151,14 +151,14 @@ export function RegistrarLogsView() {
                       {fmtDateTime(entry.created_at)}
                     </td>
                     <td style={{ whiteSpace: "nowrap", fontSize: "12px" }}>
-                      {entry.console}
+                      {entry.console === "Registrar Console" ? "OSA Console" : entry.console}
                     </td>
                     <td style={{ whiteSpace: "nowrap" }}>
                       <div>
                         <b>{/^[a-f0-9-]{32,36}$/i.test(entry.actor)?"JDJS Administrator":entry.actor}</b>
                       </div>
                       <div style={{ fontSize: "11px", color: "var(--muted)" }}>
-                        {entry.actor_role}
+                        {entry.actor_role === "registrar" ? "OSA" : entry.actor_role}
                       </div>
                     </td>
                     <td style={{ fontSize: "12px" }}>
@@ -225,7 +225,7 @@ export function RegistrarLogsView() {
               Recorded {fmtDateTime(selected.created_at)}
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "12px" }}>
-              <span className="pill">{selected.console}</span>
+              <span className="pill">{selected.console === "Registrar Console" ? "OSA Console" : selected.console}</span>
               <span className="pill">{selected.action}</span>
               <span
                 className={`pill ${
@@ -243,7 +243,7 @@ export function RegistrarLogsView() {
             </div>
             <div style={{ fontSize: "13px", lineHeight: 1.6, marginBottom: "12px" }}>
               <div>
-                <b>Actor:</b> {/^[a-f0-9-]{32,36}$/i.test(selected.actor)?"JDJS Administrator":selected.actor} ({selected.actor_role})
+                <b>Actor:</b> {/^[a-f0-9-]{32,36}$/i.test(selected.actor)?"JDJS Administrator":selected.actor} ({selected.actor_role === "registrar" ? "OSA" : selected.actor_role})
               </div>
               {(selected.club_name || selected.club_id) && (
                 <div>

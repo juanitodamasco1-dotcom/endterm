@@ -349,7 +349,7 @@ export function CampusEventsBoard({
         venue: a.venue || "",
         authorType: a.authorType,
         clubId: a.clubId,
-        authorName: a.authorName,
+        authorName: a.authorType === "admin" ? "Office of Student Affairs (OSA)" : a.authorName,
         collaborators: a.collaborators || [],
         externalPartners: [],
         photos: cleanPhotos(a.photos, a.title, a.category, a.authorName),
@@ -628,7 +628,7 @@ export function CampusEventsBoard({
       authorName: existing
         ? existing.authorName
         : viewerRole === "admin"
-        ? "Office of the Registrar"
+        ? "Office of Student Affairs (OSA)"
         : myClubName || "Student Club",
       category: aCategory || CATEGORIES[0],
       title,
@@ -776,7 +776,7 @@ export function CampusEventsBoard({
               <div>
                 <div className="eb-brand-title">Campus Events &amp; Announcements</div>
                 <div className="eb-brand-sub">
-                  JDJS University · Shared Student Organizations &amp; Registrar Feed
+                  JDJS University · Shared Student Organizations &amp; OSA Feed
                 </div>
               </div>
             </div>
@@ -784,7 +784,7 @@ export function CampusEventsBoard({
             <div className="eb-topbar-actions">
               <span className="eb-role-chip">
                 {viewerRole === "admin"
-                  ? "Signed in · Registrar"
+                  ? "Signed in · OSA"
                   : viewerRole === "club" && myClubName
                   ? `Signed in · ${myClubName}`
                   : "Public Campus Feed"}
@@ -821,7 +821,7 @@ export function CampusEventsBoard({
             <div>
               <h1>Campus Bulletin &amp; Events Hub</h1>
               <p>
-                Official Registrar notices, student club announcements, photo
+                Official OSA notices, student club announcements, photo
                 highlights, and upcoming campus events in one place.
               </p>
             </div>
@@ -847,7 +847,7 @@ export function CampusEventsBoard({
           </div>
         )}
 
-        {/* Embedded Action Bar (when inside Club or Registrar Console) */}
+        {/* Embedded Action Bar (when inside Club or OSA Console) */}
         {!standalone && (
           <div className="eb-inline-toolbar">
             <div className="eb-inline-stats">
@@ -907,7 +907,7 @@ export function CampusEventsBoard({
                   className={`eb-seg${scopeFilter === "mine" ? " active" : ""}`}
                   onClick={() => setScopeFilter("mine")}
                 >
-                  Registrar Only
+                  OSA Only
                 </button>
               )}
               <button
@@ -1116,7 +1116,7 @@ export function CampusEventsBoard({
                 onChange={(e) => setSelectedClubId(e.target.value)}
               >
                 <option value="all">All Organizations</option>
-                <option value="__admin__">Office of the Registrar</option>
+                <option value="__admin__">Office of Student Affairs (OSA)</option>
                 {approvedClubs.map((c) => (
                   <option
                     key={c.account.officialClubId!}
@@ -1413,7 +1413,7 @@ export function CampusEventsBoard({
           Posting as{" "}
           <b>
             {viewerRole === "admin"
-              ? "Office of the Registrar"
+              ? "Office of Student Affairs (OSA)"
               : myClubName || "Your Club"}
           </b>
           . Announcements go live immediately on the campus board.

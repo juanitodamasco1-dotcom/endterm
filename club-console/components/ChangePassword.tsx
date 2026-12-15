@@ -76,7 +76,7 @@ export function ChangePassword({ email }: { email: string }) {
       <span className="settings-eyebrow">SECURITY</span><h2 className="card-title">Change Password</h2><hr className="security-divider"/>
       <p>Confirm the change with a code sent to {email}.</p>
       {recoveryMessage && <p role="status">{recoveryMessage}</p>}
-      {!available && <p role="status">Email verification is being set up. Please contact the registrar for help.</p>}
+      {!available && <p role="status">Email verification is being set up. Please contact OSA for help.</p>}
       <div className="field">
         <label htmlFor="currentPassword">Current password</label>
         <PasswordInput id="currentPassword" autoComplete="current-password" value={current}

@@ -24,7 +24,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Registrar Console",
+  title: "OSA Console",
   description: "JDJS University · Student Organizations",
   icons: {
     icon: "/assets/logo.png",

@@ -118,7 +118,7 @@ export function PendingShellView({
     setReviseMode(false);
     toast(
       isUnregistered
-        ? "Application submitted — the registrar will review it."
+        ? "Application submitted — OSA will review it."
         : "Application resubmitted."
     );
     void recordAuditLog({
@@ -178,7 +178,7 @@ export function PendingShellView({
               Complete club registration
             </h1>
             <p style={{ color: "var(--ink-soft)", fontSize: "14px", marginTop: 0 }}>
-              Submit your club&apos;s details below. The registrar will review your application,
+              Submit your club&apos;s details below. OSA will review your application,
               and this page updates as soon as they decide.
             </p>
             <div className="card">
@@ -247,7 +247,7 @@ export function PendingShellView({
               Application submitted
             </h1>
             <p style={{ color: "var(--ink-soft)", fontSize: "14px" }}>
-              &ldquo;{app.clubName}&rdquo; is waiting for the registrar&apos;s review. You don&apos;t
+              &ldquo;{app.clubName}&rdquo; is waiting for OSA&apos;s review. You don&apos;t
               need to do anything else — this page updates automatically as soon as a decision is
               made.
             </p>
