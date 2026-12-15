@@ -1,5 +1,6 @@
 "use client";
 
+import { ZoomableImage } from "@/components/ZoomableImage";
 import { RefreshDataButton } from "@/components/RefreshDataButton";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -1654,14 +1655,10 @@ export function CampusEventsBoard({
           aria-label={lightbox.title}
         >
           <div
-            className="eb-lightbox-inner"
+            className="eb-lightbox-inner zoom-enabled"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={lightbox.photos[lightbox.index]}
-              alt={lightbox.title}
-            />
+            <ZoomableImage key={lightbox.index+":"+lightbox.photos[lightbox.index]} src={lightbox.photos[lightbox.index]} alt={lightbox.title} />
             <div className="eb-lightbox-bar">
               <span>
                 {lightbox.title} ({lightbox.index + 1} / {lightbox.photos.length})
