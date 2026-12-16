@@ -31,8 +31,8 @@ function pad2(n: number): string {
 }
 
 export function CalendarView({ club, allClubs }: CalendarViewProps) {
-  const [year, setYear] = useState(2027);
-  const [month, setMonth] = useState(0);
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [month, setMonth] = useState(() => new Date().getMonth());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const myClubId = club.account.officialClubId;
@@ -137,6 +137,7 @@ export function CalendarView({ club, allClubs }: CalendarViewProps) {
             <button type="button" className="btn small" onClick={handleToday}>
               Today
             </button>
+            <label className="calendar-jump">Go to month<input type="month" aria-label="Go to calendar month" value={year+"-"+String(month+1).padStart(2,"0")} onChange={e => { const [y,m]=e.target.value.split("-").map(Number); if(y && m) { setYear(y); setMonth(m-1); setSelectedDate(null); } }} /></label>
           </div>
         </div>
 

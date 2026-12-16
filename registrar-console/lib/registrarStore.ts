@@ -167,6 +167,7 @@ export function syncSharedIntoRegistrar(base: RegistrarState): RegistrarState {
         endTime: ev.endTime || "",
         venue: ev.venue || "",
         target: ev.targetParticipants || null,
+        isSynthetic: ev.isSynthetic, actualAttendance: ev.actualAttendance, historyIssues: ev.historyIssues, historyTransactions: ev.historyTransactions, historyLogCount: ev.historyLogCount,
         photos: (ev.photos || []).filter(isImg),
         submittedAt: rv.submittedAt || "",
         status: rv.status as RegistrarEventApp["status"],
@@ -186,6 +187,7 @@ export function syncSharedIntoRegistrar(base: RegistrarState): RegistrarState {
           category: ev.category,
           date: ev.date,
           target: ev.targetParticipants || null,
+        isSynthetic: ev.isSynthetic, actualAttendance: ev.actualAttendance, historyIssues: ev.historyIssues, historyTransactions: ev.historyTransactions, historyLogCount: ev.historyLogCount,
         });
       }
     });

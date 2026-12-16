@@ -34,8 +34,8 @@ export function RegistrarCalendarView({
   events,
   clubs,
 }: RegistrarCalendarViewProps) {
-  const [year, setYear] = useState(2027);
-  const [month, setMonth] = useState(0);
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [month, setMonth] = useState(() => new Date().getMonth());
   const [filterClub, setFilterClub] = useState("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
@@ -129,6 +129,7 @@ export function RegistrarCalendarView({
             >
               Today
             </button>
+            <label className="calendar-jump">Go to month<input type="month" aria-label="Go to calendar month" value={year+"-"+String(month+1).padStart(2,"0")} onChange={e => { const [y,m]=e.target.value.split("-").map(Number); if(y && m) { setYear(y); setMonth(m-1); setSelectedDate(null); } }} /></label>
           </div>
           <strong role="status">{Object.values(byDay).reduce((sum, list) => sum + list.length, 0)} events in {MONTH_NAMES[month]} {year}</strong>
           <div className="cal-filter">

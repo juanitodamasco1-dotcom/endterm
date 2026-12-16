@@ -97,22 +97,43 @@ export async function recordAuditLog(input: {
   await supabase.from("audit_logs").insert(entry);
 }
 
-export async function fetchAuditLogs(limit = 200): Promise<AuditLogEntry[]> {
-  const local = readLocalLogs();
+export interface AuditLogQuery {
+  from?: string;
+  /** Exclusive upper timestamp bound. */
+  through?: string;
+  offset?: number;
+  search?: string;
+  console?: ConsoleSource;
+}
+
+export async function fetchAuditLogs(limit = 200, options?: AuditLogQuery): Promise<AuditLogEntry[]> {
+  const size = Math.max(1, Math.min(1000, Math.floor(limit) || 200));
+  const offset = Math.max(0, Math.floor(options?.offset || 0));
+  const search = (options?.search || "").trim().slice(0, 256);
+  if ([options?.from, options?.through].some(value => value && !Number.isFinite(Date.parse(value)))) throw new Error("Choose a valid log date range.");
+  const local = () => readLocalLogs().filter(entry =>
+    (!options?.from || Date.parse(entry.created_at) >= Date.parse(options.from)) &&
+    (!options?.through || Date.parse(entry.created_at) < Date.parse(options.through)) &&
+    (!options?.console || entry.console === options.console) &&
+    (!search || [entry.actor, entry.action, entry.summary, entry.club_name, entry.club_id, entry.reason].some(value => (value || "").toLowerCase().includes(search.toLowerCase())))
+  ).sort((a,b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)).slice(offset, offset+size);
   const supabase = getSupabaseClient();
-  if (!supabase) return local.slice(0, limit);
-
-  const { data, error } = await supabase
-    .from("audit_logs")
-    .select(
-      "id, created_at, actor, actor_role, console, club_id, club_name, action, target_type, target_id, result, reason, old_value, new_value, summary, details"
-    )
-    .order("created_at", { ascending: false })
-    .limit(limit);
-
-  if (error || !data) {
-    return local.slice(0, limit);
+  if (!supabase) return local();
+  let query = supabase.from("audit_logs").select(
+    "id, created_at, actor, actor_role, console, club_id, club_name, action, target_type, target_id, result, reason, old_value, new_value, summary, details"
+  ).order("created_at", { ascending: false }).order("id", { ascending: false });
+  if (options?.from) query = query.gte("created_at", options.from);
+  if (options?.through) query = query.lt("created_at", options.through);
+  if (options?.console) query = query.eq("console", options.console);
+  if (search) {
+    // Quote each PostgREST pattern so commas/parentheses cannot add filter clauses.
+    const pattern = "%" + search.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_").replace(/"/g, '\\"') + "%";
+    query = query.or(["actor", "action", "summary", "club_name", "club_id", "reason"].map(column => column + '.ilike."' + pattern + '"').join(","));
   }
-
+  const { data, error } = await query.range(offset, offset + size - 1);
+  if (error || !data) {
+    if (options) throw new Error("Could not load activity logs. Refresh to try again.");
+    return local();
+  }
   return data as AuditLogEntry[];
 }

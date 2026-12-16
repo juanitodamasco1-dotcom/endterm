@@ -1,5 +1,7 @@
 "use client";
 
+import { HistoricalEventDetails } from "@/components/HistoricalEventDetails";
+
 import React, { useMemo, useState } from "react";
 import { EVAPP_LABELS } from "@/lib/registrarStore";
 import { useFastSearch } from "@/lib/search";
@@ -304,6 +306,7 @@ export function RegistrarEventAppsView({
         {viewing && (
           <>
             <h2>{viewing.name}</h2>
+            <HistoricalEventDetails event={viewing} />
             <div className="app-detail">
               <div>
                 <span>Club</span>

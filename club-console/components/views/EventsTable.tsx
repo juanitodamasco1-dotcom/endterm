@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { HistoricalEventDetails } from "@/components/HistoricalEventDetails";
 import { REVIEW_LABELS } from "@/lib/constants";
 import { eventStatusAuto, fmtDate, reviewOf } from "@/lib/utils";
 import { ClubEvent } from "@/types/club";
@@ -77,6 +78,8 @@ export function EventsTable({
               <td>
                 {e.name}
                 <CollabNote event={e} />
+                {e.isSynthetic && <span className="badge">Generated history</span>}
+                {!compact && <HistoricalEventDetails event={e} />}
                 {e.photos && e.photos.length > 0 && (
                   <span style={{ fontSize: "11px", color: "var(--ink-soft)" }}>
                     {" "}

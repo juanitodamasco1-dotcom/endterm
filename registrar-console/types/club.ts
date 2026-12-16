@@ -54,7 +54,16 @@ export interface EventReview {
   resubmitted?: boolean;
 }
 
+export interface HistoricalIssue { id: string; category: string; status: string; description: string; resolution: string; reported_at: string; resolved_at: string; }
+export interface HistoricalTransaction { id: string; kind: string; occurred_at: string; from_status: string; to_status: string; }
+
 export interface ClubEvent {
+  isSynthetic?: boolean;
+  sourceDataset?: string;
+  actualAttendance?: number;
+  historyIssues?: HistoricalIssue[];
+  historyTransactions?: HistoricalTransaction[];
+  historyLogCount?: number;
   id: string;
   name: string;
   category: string;

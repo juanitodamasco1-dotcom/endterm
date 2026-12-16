@@ -1,3 +1,4 @@
+import { pendingSnapshot } from "@/lib/pendingSnapshot";
 import { PendingWrites } from "@/lib/pendingWrites";
 import { SESSION_KEY, STORE_KEY } from "@/lib/constants";
 import { getDefaultAnnouncements } from "@/lib/defaultAnnouncements";
@@ -280,7 +281,7 @@ export const Store = {
     const prev = lastSnapshot ?? readLocalCache();
     const next = structuredClone(db);
     try {
-      pending.add({ before: structuredClone(prev), after: next });
+      pending.add(pendingSnapshot(prev, next));
     } catch {
       onError?.("Cannot save recovery data. Free browser storage before trying again.");
       return;

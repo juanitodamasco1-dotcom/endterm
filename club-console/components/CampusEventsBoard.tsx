@@ -1,5 +1,7 @@
 "use client";
 
+import { HistoricalEventDetails } from "@/components/HistoricalEventDetails";
+
 import { ZoomableImage } from "@/components/ZoomableImage";
 import { RefreshDataButton } from "@/components/RefreshDataButton";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -517,6 +519,11 @@ export function CampusEventsBoard({
     customFrom,
     customTo,
   ]);
+
+  const [feedPaging, setFeedPaging] = useState({ key: "", page: 0 });
+  const feedKey = filteredEntries.map(item => item.key).join("|");
+  const feedPage = feedPaging.key === feedKey ? Math.min(feedPaging.page, Math.max(0, Math.ceil(filteredEntries.length / 24)-1)) : 0;
+  const feedPages = Math.max(1, Math.ceil(filteredEntries.length / 24));
 
   const hasActiveFilters =
     !!search ||
@@ -1191,7 +1198,7 @@ export function CampusEventsBoard({
             </div>
           ) : (
             <div className="eb-feed-grid">
-              {filteredEntries.map((item) => {
+              {filteredEntries.slice(feedPage*24,feedPage*24+24).map((item) => {
                 const evStatus = item.eventRef
                   ? eventStatusAuto(item.eventRef)
                   : null;
@@ -1409,6 +1416,7 @@ export function CampusEventsBoard({
               })}
             </div>
           )}
+          {filteredEntries.length > 24 && <nav className="feed-pagination" aria-label="Campus feed pages"><button type="button" className="btn small" disabled={feedPage === 0} onClick={() => setFeedPaging({ key: feedKey, page: feedPage-1 })}>Previous page</button><span>Page {feedPage+1} of {feedPages} · {filteredEntries.length} posts</span><button type="button" className="btn small" disabled={feedPage+1 >= feedPages} onClick={() => setFeedPaging({ key: feedKey, page: feedPage+1 })}>Next page</button></nav>}
         </div>
       </div>
 
@@ -1773,6 +1781,7 @@ export function CampusEventsBoard({
             <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6, marginBottom: "16px" }}>
               {detailItem.body || "No additional details provided."}
             </p>
+            <HistoricalEventDetails event={detailItem.eventRef} />
             {detailItem.photos.length > 0 && (
               <div style={{ marginBottom: "16px" }}>
                 <div style={{ fontSize: "11.5px", color: "var(--muted)", marginBottom: "6px" }}>

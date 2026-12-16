@@ -1,6 +1,6 @@
 "use client";
 
-import { AnalyticsDataView } from "@/components/AnalyticsDataView";
+import { GeneratedHistorySummary } from "@/components/GeneratedHistorySummary";
 
 import React from "react";
 import { eventStatusAuto } from "@/lib/utils";
@@ -22,7 +22,6 @@ export function OverviewView({ club }: { club: Club }) {
     .slice(0, 5);
 
   return (
-    <AnalyticsDataView>
     <>
       <div className="page-head">
         <div>
@@ -32,6 +31,7 @@ export function OverviewView({ club }: { club: Club }) {
         <div className="head-actions" />
       </div>
 
+      <GeneratedHistorySummary events={club.events} />
       <div className="grid stats" style={{ marginBottom: "20px" }}>
         <div className="card stat-card">
           <div className="num">{club.members.length}</div>
@@ -59,6 +59,5 @@ export function OverviewView({ club }: { club: Club }) {
         </div>
       </div>
     </>
-    </AnalyticsDataView>
   );
 }

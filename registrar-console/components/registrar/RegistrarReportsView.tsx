@@ -1,7 +1,6 @@
 "use client";
 
-import { AnalyticsDataView } from "@/components/AnalyticsDataView";
-
+import { GeneratedHistorySummary } from "@/components/GeneratedHistorySummary";
 import React, { useMemo, useState } from "react";
 import { RegistrarState } from "@/types/registrar";
 import {
@@ -33,8 +32,8 @@ function fmtYmFull(ym: string): string {
 }
 
 export function RegistrarReportsView({ state }: { state: RegistrarState }) {
-  const [period, setPeriod] = useState<"6" | "12" | "all">("6");
-  const [metric, setMetric] = useState<"events" | "attendance" | "clubs">(
+  const [period, setPeriod] = useState<"6" | "12" | "all">("all");
+  const [metric, setMetric] = useState<"events" | "attendance" | "targets" | "clubs">(
     "events"
   );
 
@@ -89,11 +88,16 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
     (s, e) => s + (e.target || 0),
     0
   );
+  const actualRecorded = periodEventApps.filter(e => e.actualAttendance != null);
+  const actualAttendance = actualRecorded.reduce((sum, e) => sum + (e.actualAttendance || 0), 0);
+  const issueCount = periodEventApps.reduce((sum, e) => sum + (e.historyIssues?.length || 0), 0);
+  const transactionCount = periodEventApps.reduce((sum, e) => sum + (e.historyTransactions?.length || 0), 0);
+  const yearly = activeYms.length > 24;
   const totalMembers = periodClubs.reduce((s, c) => s + (c.members || 0), 0);
 
   // Left card: Monthly activity bars
   const monthlyData: ChartDatum[] = useMemo(() => {
-    return activeYms.map((ym) => {
+    const months = activeYms.map((ym) => {
       const list = periodEventApps.filter(
         (e) => (e.date || "").slice(0, 7) === ym
       );
@@ -103,16 +107,24 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
           metric === "clubs"
             ? periodClubs.filter(c => (c.approvedAt || "").slice(0, 7) === ym).length
             : metric === "attendance"
+            ? list.reduce((s, e) => s + (e.actualAttendance || 0), 0)
+            : metric === "targets"
             ? list.reduce((s, e) => s + (e.target || 0), 0)
             : list.length,
       };
     });
-  }, [metric, activeYms, periodEventApps, periodClubs]);
+    if (!yearly) return months;
+    const years = new Map<string, number>();
+    months.forEach((month, i) => { const year = activeYms[i].slice(0, 4); years.set(year, (years.get(year) || 0) + month.value); });
+    return Array.from(years, ([label, value]) => ({ label, value }));
+  }, [metric, activeYms, periodEventApps, periodClubs, yearly]);
 
   const metricTotalNote =
     metric === "events"
       ? `${periodEventApps.length} event proposals in this period`
       : metric === "attendance"
+      ? `${actualAttendance.toLocaleString()} recorded attendees across ${actualRecorded.length} events; ${periodEventApps.length - actualRecorded.length} without attendance records`
+      : metric === "targets"
       ? `${totalAttendance.toLocaleString()} target attendees in this period`
       : `${periodClubs.length} clubs approved in this period`;
 
@@ -141,7 +153,6 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
   }, [periodEventApps]);
 
   return (
-    <AnalyticsDataView report>
     <>
       <div className="page-head"><div><h1>Reports</h1><p>{rangeLabel}</p></div></div>
       <div className="card report-filters">
@@ -157,8 +168,10 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
         <label>Review status<select value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>
           <option value="approved">Approved</option><option value="pending">Pending review</option>
           <option value="missing">Missing info</option><option value="declined">Declined</option></select></label>
-        <button className="btn" onClick={() => { setPeriod("6"); setEndMonth(currentMonth); setStartMonth(""); setClubId(""); setCategory(""); setStatus(""); }}>Reset filters</button>
+        <button className="btn" onClick={() => { setPeriod("all"); setEndMonth(currentMonth); setStartMonth(""); setClubId(""); setCategory(""); setStatus(""); }}>Reset filters</button>
       </div>
+
+      <GeneratedHistorySummary events={periodEventApps} />
 
       <div className="exec-kpi-grid">
         <ExecKpiCard
@@ -183,18 +196,25 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
         />
       </div>
 
+      <div className="exec-kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+        <ExecKpiCard label="Recorded attendance" value={actualRecorded.length ? actualAttendance.toLocaleString() : "Not recorded"} sub={`${actualRecorded.length} events with attendance records`} />
+        <ExecKpiCard label="Recorded issues" value={issueCount} sub="Issues linked to filtered events" />
+        <ExecKpiCard label="Workflow transactions" value={transactionCount} sub="Recorded event workflow actions in this period" />
+      </div>
+
       <div className="exec-split">
         <div className="card exec-panel">
-          <h3 className="exec-panel-title">Monthly activity</h3>
+          <h3 className="exec-panel-title">{yearly ? "Yearly activity" : "Monthly activity"}</h3>
           <p className="exec-panel-sub">
-            Event counts, target participants, and club approvals by month.
+            Event counts, recorded attendance, targets, and club approvals. Longer periods are grouped by year.
           </p>
 
           <div className="exec-tabs" role="tablist">
             {(
               [
                 ["events", "Events"],
-                ["attendance", "Attendance"],
+                ["attendance", "Actual attendance"],
+                ["targets", "Targets"],
                 ["clubs", "Clubs"],
               ] as const
             ).map(([k, lbl]) => (
@@ -217,7 +237,7 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
             data={monthlyData}
             barColor="#26476E"
             unit={
-              metric === "attendance"
+              metric === "attendance" || metric === "targets"
                 ? "guests"
                 : metric === "clubs"
                 ? "clubs"
@@ -235,6 +255,5 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
         </div>
       </div>
     </>
-    </AnalyticsDataView>
   );
 }

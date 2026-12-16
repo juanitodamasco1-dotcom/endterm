@@ -1,69 +1,47 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { AuditLogEntry, fetchAuditLogs } from "@/lib/auditLog";
 import { fmtDateTime } from "@/lib/utils";
 import { Modal } from "@/components/Modal";
 
 export function RegistrarLogsView() {
-  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [consoleFilter, setConsoleFilter] = useState<
-    "all" | "Club Console" | "Registrar Console"
-  >("all");
-  const [selected, setSelected] = useState<AuditLogEntry | null>(null);
-
-  const loadLogs = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await fetchAuditLogs(200);
-      setLogs(data);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchAuditLogs(200)
-      .then((data) => {
-        if (!cancelled) {
-          setLogs(data);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    const refresh = () => { void loadLogs(); };
-    window.addEventListener("console-data-refreshed", refresh);
-    return () => window.removeEventListener("console-data-refreshed", refresh);
-  }, [loadLogs]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return logs.filter((l) => {
-      if (consoleFilter !== "all" && l.console !== consoleFilter) return false;
-      if (!q) return true;
-      return (
-        l.actor.toLowerCase().includes(q) ||
-        l.action.toLowerCase().includes(q) ||
-        l.summary.toLowerCase().includes(q) ||
-        (l.club_name || "").toLowerCase().includes(q) ||
-        (l.club_id || "").toLowerCase().includes(q) ||
-        (l.reason || "").toLowerCase().includes(q) ||
-        JSON.stringify(l.details || {}).toLowerCase().includes(q)
-      );
-    });
-  }, [logs, search, consoleFilter]);
+  const PAGE_SIZE=200;
+  const [logs,setLogs]=useState<AuditLogEntry[]>([]);
+  const [loading,setLoading]=useState(true);
+  const [search,setSearch]=useState("");
+  const [query,setQuery]=useState({year:"",console:"all",search:"",page:0});
+  const [refreshToken,setRefreshToken]=useState(0);
+  const [hasMore,setHasMore]=useState(false);
+  const [error,setError]=useState("");
+  const [selected,setSelected]=useState<AuditLogEntry|null>(null);
+  const [currentYear]=useState(()=>new Date().getFullYear());
+  const years=Array.from({length:Math.max(1,currentYear-2022+1)},(_,i)=>currentYear-i);
+  const loadLogs=useCallback(()=>{setLoading(true);setRefreshToken(token=>token+1);},[]);
+  useEffect(()=>{
+    if(query.search===search)return;
+    const timer=setTimeout(()=>{setLoading(true);setQuery(current=>({...current,search,page:0}));},300);
+    return()=>clearTimeout(timer);
+  },[search,query.search]);
+  useEffect(()=>{
+    let cancelled=false;
+    const year=Number(query.year);
+    fetchAuditLogs(PAGE_SIZE+1,{
+      offset:query.page*PAGE_SIZE,
+      ...(query.year?{from:year+"-01-01T00:00:00+08:00",through:(year+1)+"-01-01T00:00:00+08:00"}:{}),
+      ...(query.console!=="all"?{console:query.console as "Club Console"|"Registrar Console"}:{}),
+      search:query.search,
+    }).then(data=>{
+      if(cancelled)return;setLogs(data.slice(0,PAGE_SIZE));setHasMore(data.length>PAGE_SIZE);setError("");
+    }).catch(failure=>{if(!cancelled){setLogs([]);setHasMore(false);setError(failure instanceof Error?failure.message:"Could not load activity logs.");}})
+      .finally(()=>{if(!cancelled)setLoading(false);});
+    return()=>{cancelled=true;};
+  },[query,refreshToken]);
+  useEffect(()=>{
+    window.addEventListener("console-data-refreshed",loadLogs);
+    return()=>window.removeEventListener("console-data-refreshed",loadLogs);
+  },[loadLogs]);
+  const filtered=logs;
 
   return (
     <>
@@ -104,27 +82,22 @@ export function RegistrarLogsView() {
               placeholder="Search actor, club, action, or reason…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search activity logs"
               style={{ maxWidth: "300px" }}
             />
-            <select
-              value={consoleFilter}
-              onChange={(e) =>
-                setConsoleFilter(
-                  e.target.value as "all" | "Club Console" | "Registrar Console"
-                )
-              }
-              style={{ width: "auto" }}
-            >
-              <option value="all">All Consoles</option>
-              <option value="Registrar Console">OSA Console</option>
-              <option value="Club Console">Club Console</option>
+            <label>Year<select value={query.year} onChange={event=>{setLoading(true);setQuery(current=>({...current,year:event.target.value,page:0}));}} style={{width:"auto"}}>
+              <option value="">All years</option>{years.map(year=><option key={year} value={year}>{year}</option>)}
+            </select></label>
+            <select aria-label="Filter logs by console" value={query.console} onChange={event=>{setLoading(true);setQuery(current=>({...current,console:event.target.value,page:0}));}} style={{width:"auto"}}>
+              <option value="all">All Consoles</option><option value="Registrar Console">OSA Console</option><option value="Club Console">Club Console</option>
             </select>
           </div>
           <span style={{ fontSize: "12.5px", color: "var(--muted)" }}>
-            {filtered.length} {filtered.length === 1 ? "entry" : "entries"}
+            Page {query.page+1} · {filtered.length} entries · up to {PAGE_SIZE} per page
           </span>
         </div>
 
+        {error && <p role="alert">{error}</p>}
         {loading && logs.length === 0 ? (
           <p style={{ color: "var(--muted)" }}>Loading activity log…</p>
         ) : filtered.length === 0 ? (
@@ -215,6 +188,11 @@ export function RegistrarLogsView() {
             </table>
           </div>
         )}
+        <div className="modal-actions" aria-label="Activity log pagination">
+          <button type="button" className="btn small" disabled={loading||query.page===0} onClick={()=>{setLoading(true);setQuery(current=>({...current,page:current.page-1}));}}>Previous page</button>
+          <span role="status">Page {query.page+1}{loading?" · Loading…":""}</span>
+          <button type="button" className="btn small" disabled={loading||!hasMore} onClick={()=>{setLoading(true);setQuery(current=>({...current,page:current.page+1}));}}>Next page</button>
+        </div>
       </div>
 
       <Modal open={Boolean(selected)} onClose={() => setSelected(null)}>
@@ -227,6 +205,7 @@ export function RegistrarLogsView() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "12px" }}>
               <span className="pill">{selected.console === "Registrar Console" ? "OSA Console" : selected.console}</span>
               <span className="pill">{selected.action}</span>
+              {selected.details?.is_synthetic===true && <span className="pill">Generated history</span>}
               <span
                 className={`pill ${
                   selected.result === "failed" ? "declined" : "approved"

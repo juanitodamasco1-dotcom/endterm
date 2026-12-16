@@ -1,7 +1,6 @@
 "use client";
 
-import { AnalyticsDataView } from "@/components/AnalyticsDataView";
-
+import { GeneratedHistorySummary } from "@/components/GeneratedHistorySummary";
 import React, { useMemo, useState } from "react";
 import { reviewOf } from "@/lib/utils";
 import { Club } from "@/types/club";
@@ -28,11 +27,6 @@ const SHORT_MONTHS = [
   "Dec",
 ];
 
-function fmtMonthShort(ym: string): string {
-  const m = parseInt(ym.split("-")[1] || "", 10) - 1;
-  return SHORT_MONTHS[m] || ym;
-}
-
 function fmtYmFull(ym: string): string {
   const [y, m] = ym.split("-");
   const mi = parseInt(m || "", 10) - 1;
@@ -40,8 +34,8 @@ function fmtYmFull(ym: string): string {
 }
 
 export function ReportsView({ club }: { club: Club }) {
-  const [period, setPeriod] = useState<"6" | "12" | "all">("6");
-  const [metric, setMetric] = useState<"events" | "attendance" | "members">(
+  const [period, setPeriod] = useState<"6" | "12" | "all">("all");
+  const [metric, setMetric] = useState<"events" | "attendance" | "targets" | "members">(
     "events"
   );
 
@@ -60,8 +54,10 @@ export function ReportsView({ club }: { club: Club }) {
         const d = new Date(now.getFullYear(), now.getMonth() - (length - 1 - i), 1);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       });
-    } else if (period !== "all") {
-      const len = period === "12" ? 12 : 6;
+    } else {
+      const [firstYear, firstMonth] = yms[0].split("-").map(Number);
+      const [lastYear, lastMonth] = yms[yms.length - 1].split("-").map(Number);
+      const len = period === "all" ? (lastYear - firstYear) * 12 + lastMonth - firstMonth + 1 : period === "12" ? 12 : 6;
       const [ly, lm] = yms[yms.length - 1].split("-").map(Number);
       yms = Array.from({ length: len }, (_, i) => {
         const d = new Date(ly, lm - 1 - (len - 1 - i), 1);
@@ -100,6 +96,11 @@ export function ReportsView({ club }: { club: Club }) {
     (s, e) => s + (e.targetParticipants || 0),
     0
   );
+  const actualRecorded = periodEvents.filter(e => e.actualAttendance != null);
+  const actualAttendance = actualRecorded.reduce((sum, e) => sum + (e.actualAttendance || 0), 0);
+  const issueCount = periodEvents.reduce((sum, e) => sum + (e.historyIssues?.length || 0), 0);
+  const transactionCount = periodEvents.reduce((sum, e) => sum + (e.historyTransactions?.length || 0), 0);
+  const yearly = activeYms.length > 24;
   const avgAttendance =
     periodEvents.length > 0
       ? Math.round(totalAttendance / periodEvents.length)
@@ -125,22 +126,30 @@ export function ReportsView({ club }: { club: Club }) {
         .sort()
         .map((k) => ({ label: k, value: byYear[k] }));
     }
-    return activeYms.map((ym) => {
+    const months = activeYms.map((ym) => {
       const evs = periodEvents.filter((e) => (e.date || "").slice(0, 7) === ym);
       return {
-        label: fmtMonthShort(ym),
+        label: fmtYmFull(ym),
         value:
           metric === "attendance"
+            ? evs.reduce((s, e) => s + (e.actualAttendance || 0), 0)
+            : metric === "targets"
             ? evs.reduce((s, e) => s + (e.targetParticipants || 0), 0)
             : evs.length,
       };
     });
-  }, [metric, activeYms, periodEvents, periodMembers]);
+    if (!yearly) return months;
+    const years = new Map<string, number>();
+    months.forEach((month, i) => { const year = activeYms[i].slice(0, 4); years.set(year, (years.get(year) || 0) + month.value); });
+    return Array.from(years, ([label, value]) => ({ label, value }));
+  }, [metric, activeYms, periodEvents, periodMembers, yearly]);
 
   const metricTotalNote =
     metric === "events"
       ? `${periodEvents.length} events in this period`
       : metric === "attendance"
+      ? `${actualAttendance.toLocaleString()} recorded attendees across ${actualRecorded.length} events; ${periodEvents.length - actualRecorded.length} without attendance records`
+      : metric === "targets"
       ? `${totalAttendance.toLocaleString()} target guests in this period`
       : `${periodMembers.length} active members on roster`;
 
@@ -162,15 +171,16 @@ export function ReportsView({ club }: { club: Club }) {
   }, [periodEvents]);
 
   return (
-    <AnalyticsDataView report>
     <>
       <ExecutiveBanner
         title="Club operations overview"
         subtitle={`JDJS University · ${club.account.application.clubName} · ${rangeLabel}`}
         period={period}
         onPeriodChange={setPeriod}
-        onReset={() => setPeriod("6")}
+        onReset={() => setPeriod("all")}
       />
+
+      <GeneratedHistorySummary events={periodEvents} />
 
       <div className="exec-kpi-grid">
         <ExecKpiCard
@@ -195,18 +205,25 @@ export function ReportsView({ club }: { club: Club }) {
         />
       </div>
 
+      <div className="exec-kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+        <ExecKpiCard label="Recorded attendance" value={actualRecorded.length ? actualAttendance.toLocaleString() : "Not recorded"} sub={`${actualRecorded.length} events with attendance records`} />
+        <ExecKpiCard label="Recorded issues" value={issueCount} sub="Issues linked to events in this period" />
+        <ExecKpiCard label="Workflow transactions" value={transactionCount} sub="Recorded event workflow actions in this period" />
+      </div>
+
       <div className="exec-split">
         <div className="card exec-panel">
-          <h3 className="exec-panel-title">Monthly activity</h3>
+          <h3 className="exec-panel-title">{yearly && metric !== "members" ? "Yearly activity" : "Monthly activity"}</h3>
           <p className="exec-panel-sub">
-            Compare events, target attendance, and roster mix by period.
+            Compare events, recorded attendance, targets, and roster mix. Longer periods are grouped by year.
           </p>
 
           <div className="exec-tabs" role="tablist">
             {(
               [
                 ["events", "Events"],
-                ["attendance", "Attendance"],
+                ["attendance", "Actual attendance"],
+                ["targets", "Targets"],
                 ["members", "Roster"],
               ] as const
             ).map(([k, lbl]) => (
@@ -229,7 +246,7 @@ export function ReportsView({ club }: { club: Club }) {
             data={monthlyData}
             barColor="#26476E"
             unit={
-              metric === "attendance"
+              metric === "attendance" || metric === "targets"
                 ? "guests"
                 : metric === "members"
                 ? "members"
@@ -247,6 +264,5 @@ export function ReportsView({ club }: { club: Club }) {
         </div>
       </div>
     </>
-    </AnalyticsDataView>
   );
 }

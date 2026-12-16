@@ -1,6 +1,6 @@
 "use client";
 
-import { AnalyticsDataView } from "@/components/AnalyticsDataView";
+import { GeneratedHistorySummary } from "@/components/GeneratedHistorySummary";
 
 import React, { useState } from "react";
 import { fmtDateTime } from "@/lib/utils";
@@ -21,7 +21,6 @@ export function RegistrarDashboardView({ state }: { state: RegistrarState }) {
     .slice(0, 5);
 
   return (
-    <AnalyticsDataView>
     <>
       <div className="page-head">
         <div>
@@ -34,6 +33,7 @@ export function RegistrarDashboardView({ state }: { state: RegistrarState }) {
         <div className="head-actions" />
       </div>
 
+      <GeneratedHistorySummary events={state.eventApps} />
       <div className="grid stats" style={{ marginBottom: "20px" }}>
         <div className="card stat-card">
           <div className="num">{active}</div>
@@ -102,6 +102,5 @@ export function RegistrarDashboardView({ state }: { state: RegistrarState }) {
         </section>
       </div>
     </>
-    </AnalyticsDataView>
   );
 }

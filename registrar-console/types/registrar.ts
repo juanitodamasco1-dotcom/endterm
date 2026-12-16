@@ -1,3 +1,4 @@
+import type { HistoricalIssue, HistoricalTransaction } from "@/types/club";
 export type RegistrarRouteId =
   | "dashboard"
   | "applications"
@@ -63,6 +64,11 @@ export interface RegistrarClub {
 }
 
 export interface RegistrarEventApp {
+  isSynthetic?: boolean;
+  actualAttendance?: number;
+  historyIssues?: HistoricalIssue[];
+  historyTransactions?: HistoricalTransaction[];
+  historyLogCount?: number;
   shared?: boolean;
   key: string;
   clubId: string;
@@ -85,6 +91,11 @@ export interface RegistrarEventApp {
 }
 
 export interface RegistrarEvent {
+  isSynthetic?: boolean;
+  actualAttendance?: number;
+  historyIssues?: HistoricalIssue[];
+  historyTransactions?: HistoricalTransaction[];
+  historyLogCount?: number;
   shared?: boolean;
   id: string;
   appKey: string;

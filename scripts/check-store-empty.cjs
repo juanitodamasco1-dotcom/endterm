@@ -20,6 +20,7 @@ function loadStore(app, initial, emailEnabled = true) {
     async upsert() { metrics.upserts++; return { error: null }; } };
   const client = { from: () => query, channel: () => channel };
   const imports = {
+    "@/lib/pendingSnapshot": { pendingSnapshot: (before, after) => ({ before, after }) },
     "@/lib/pendingWrites": { PendingWrites: class {
       entries() { return []; } async flush() {}
     } },
