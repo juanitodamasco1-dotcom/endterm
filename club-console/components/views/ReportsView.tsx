@@ -1,5 +1,7 @@
 "use client";
 
+import { AnalyticsDataView } from "@/components/AnalyticsDataView";
+
 import React, { useMemo, useState } from "react";
 import { reviewOf } from "@/lib/utils";
 import { Club } from "@/types/club";
@@ -160,6 +162,7 @@ export function ReportsView({ club }: { club: Club }) {
   }, [periodEvents]);
 
   return (
+    <AnalyticsDataView report>
     <>
       <ExecutiveBanner
         title="Club operations overview"
@@ -244,5 +247,6 @@ export function ReportsView({ club }: { club: Club }) {
         </div>
       </div>
     </>
+    </AnalyticsDataView>
   );
 }

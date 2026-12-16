@@ -1,5 +1,7 @@
 "use client";
 
+import { AnalyticsDataView } from "@/components/AnalyticsDataView";
+
 import React, { useMemo, useState } from "react";
 import { RegistrarState } from "@/types/registrar";
 import {
@@ -139,6 +141,7 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
   }, [periodEventApps]);
 
   return (
+    <AnalyticsDataView report>
     <>
       <div className="page-head"><div><h1>Reports</h1><p>{rangeLabel}</p></div></div>
       <div className="card report-filters">
@@ -232,5 +235,6 @@ export function RegistrarReportsView({ state }: { state: RegistrarState }) {
         </div>
       </div>
     </>
+    </AnalyticsDataView>
   );
 }

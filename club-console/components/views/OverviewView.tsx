@@ -1,5 +1,7 @@
 "use client";
 
+import { AnalyticsDataView } from "@/components/AnalyticsDataView";
+
 import React from "react";
 import { eventStatusAuto } from "@/lib/utils";
 import { Club } from "@/types/club";
@@ -20,6 +22,7 @@ export function OverviewView({ club }: { club: Club }) {
     .slice(0, 5);
 
   return (
+    <AnalyticsDataView>
     <>
       <div className="page-head">
         <div>
@@ -56,5 +59,6 @@ export function OverviewView({ club }: { club: Club }) {
         </div>
       </div>
     </>
+    </AnalyticsDataView>
   );
 }

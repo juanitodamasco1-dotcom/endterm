@@ -1,5 +1,7 @@
 "use client";
 
+import { AnalyticsDataView } from "@/components/AnalyticsDataView";
+
 import React, { useState } from "react";
 import { fmtDateTime } from "@/lib/utils";
 import { RegistrarState } from "@/types/registrar";
@@ -19,6 +21,7 @@ export function RegistrarDashboardView({ state }: { state: RegistrarState }) {
     .slice(0, 5);
 
   return (
+    <AnalyticsDataView>
     <>
       <div className="page-head">
         <div>
@@ -99,5 +102,6 @@ export function RegistrarDashboardView({ state }: { state: RegistrarState }) {
         </section>
       </div>
     </>
+    </AnalyticsDataView>
   );
 }
